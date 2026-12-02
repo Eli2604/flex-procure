@@ -10,7 +10,9 @@
 
 import { extractText, getDocumentProxy } from 'unpdf';
 import { config } from '../config.js';
-import { SYSTEM_PROMPT, JSON_SCHEMA, parseExtraction, hintsText, ExtractionError } from './common.js';
+import { z } from 'zod';
+import { SYSTEM_PROMPT, parseExtraction, hintsText, ExtractionError } from './common.js';
+import { DocumentExtraction } from './schemas.js';
 
 const MIN_CHARS_PER_PAGE = 200;
 
@@ -46,25 +48,58 @@ export async function extractWithOllama(buf, mime, hints = {}) {
     message.content = `${hintsText(hints)}\n\n--- DOCUMENT TEXT ---\n${buf.toString('utf8')}`;
   }
 
+  // Two short calls instead of one large one. Measured on CPU: the full
+  // all-types schema (~12 KB) did not finish in 15 minutes with llama3.2, while a
+  // small type-specific schema answered in ~40 s — constrained decoding has to
+  // emit every field of the schema, including all the null blocks.
+  const head = await chat(model, CLASSIFY_SCHEMA, CLASSIFY_PROMPT, message);
+  const block = BLOCK_FOR[head.docType];
+  let body = {};
+  if (block) {
+    const schema = z.toJSONSchema(z.object({ [block]: BLOCK_SCHEMAS[block], parties: DocumentExtraction.shape.parties, siteHints: DocumentExtraction.shape.siteHints, warnings: DocumentExtraction.shape.warnings }), { target: 'draft-7' });
+    body = await chat(model, schema, `${SYSTEM_PROMPT}\nThe document is a ${head.docType} (${head.industry}). Fill "${block}".`, message);
+  }
+  const assembled = {
+    language: null, parties: [], siteHints: [], warnings: [],
+    contract: null, invoice: null, advance: null, receipt: null, bankStatement: null, asset: null,
+    ...head, ...body,
+  };
+  return { extraction: parseExtraction(JSON.stringify(assembled)), model: `ollama:${model}` };
+}
+
+const CLASSIFY_PROMPT = `Classify this business document from a Belgian energy-management customer. Reply with the JSON only.
+docType: contract | offer | invoice | advance_payment | credit_note | bank_statement | receipt | asset_nameplate | installation_picture | asset_guarantee | correspondence | other.
+documentDate as YYYY-MM-DD or null. confidence = your honest probability 0..1 that docType is right.`;
+const CLASSIFY_SCHEMA = z.toJSONSchema(DocumentExtraction.pick({
+  docType: true, industry: true, confidence: true, title: true, summary: true, documentDate: true,
+}), { target: 'draft-7' });
+const BLOCK_FOR = {
+  contract: 'contract', offer: 'contract', invoice: 'invoice', credit_note: 'invoice', advance_payment: 'advance',
+  receipt: 'receipt', bank_statement: 'bankStatement', asset_nameplate: 'asset', installation_picture: 'asset', asset_guarantee: 'asset',
+};
+// The non-null inner schema of each block (the full schema has them `.nullable()`).
+const BLOCK_SCHEMAS = Object.fromEntries(Object.values(BLOCK_FOR).map((b) => [b, DocumentExtraction.shape[b].unwrap()]));
+
+async function chat(model, format, system, message) {
   let res;
   try {
     res = await fetch(`${config.ollama.url}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model, stream: false, format: JSON_SCHEMA,
+        model, stream: false, format,
         options: { temperature: 0, num_ctx: config.ollama.numCtx },
-        messages: [{ role: 'system', content: SYSTEM_PROMPT }, message],
+        messages: [{ role: 'system', content: system }, message],
       }),
       signal: AbortSignal.timeout(config.ollama.timeoutMs),
     });
   } catch (e) {
-    throw new ExtractionError(`Ollama unreachable: ${e.message}`, 'unavailable');
+    throw new ExtractionError(`Ollama unreachable or too slow: ${e.message}`, 'unavailable');
   }
   if (!res.ok) {
     const body = await res.text().catch(() => '');
     throw new ExtractionError(`Ollama ${res.status}: ${body.slice(0, 200)}`, res.status === 404 ? 'model_missing' : 'unavailable');
   }
   const out = await res.json();
-  return { extraction: parseExtraction(out.message?.content || ''), model: `ollama:${model}` };
+  try { return JSON.parse(out.message?.content || ''); } catch { throw new ExtractionError('Ollama output was not JSON', 'invalid_json'); }
 }

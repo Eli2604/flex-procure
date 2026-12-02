@@ -138,6 +138,15 @@ EMS changes the listed tables (CI job in the plan).
 | Reads scanned PDFs / photos | Only with a vision model (not pulled by default; ~3 GB+) | Yes, natively |
 | Long formula-heavy contracts | Weak with the 3B `llama3.2` the EMS already runs (3 GB memory cap, one model resident) | Strong |
 
+**Measured 2026-12-02** (dev PC, Docker Desktop CPU, Ollama 0.12.3, `llama3.2`, 6 GB): raw
+speed ~3–5 tokens/s. One call with the full all-types schema (11.8 KB) did not finish in
+15 min, so the Ollama path reads in **two calls** — classify (<1 KB schema), then only that
+type's block (0.7–4.3 KB). Result: an advance-payment letter (PDF) fully correct in 4 min 56 s;
+a DIY receipt with vendor/items/total correct in 25 min 54 s but industry wrong and a
+spurious warning. Conclusion: local is viable only for short, simple documents and as a
+background job; it is not a basis for contracts, offers or invoices on this hardware —
+hence they escalate by default. Re-measure on the QNAP before enabling `ollama`-only.
+
 `auto`: local first; escalate to Claude when the local model cannot read the file, the
 output fails the schema, confidence < 0.75, or the type is contract/offer/invoice (the
 documents that drive money decisions). Every attempt is logged on the document
