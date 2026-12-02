@@ -1,9 +1,16 @@
 # EMS Contracts — architecture
 
-Contract & procurement intelligence beside the FleX EMS. Documents dropped into a
-customer's Nextcloud folder are classified and extracted by Claude, turned into typed
-records, checked against what the EMS measures and what the market is doing, and
-pushed to the right people. Everything is also reachable over MCP.
+Contract & procurement intelligence **beside** the FleX EMS
+([Eli2604/EMS-project](https://github.com/Eli2604/EMS-project)). It is a stand-alone
+repository and deployment: no code in the EMS repository changes. It links to the EMS
+in two ways only — the EMS Docker network, and a least-privilege database user.
+
+Documents dropped into a customer's Nextcloud folder are read by a local model (Ollama,
+on the NAS) and, where it matters, confirmed by Claude; turned into typed records;
+checked against what the EMS measures and what the market is doing; and pushed to the
+right people. Everything is also reachable over MCP.
+
+## System context
 
 ```mermaid
 flowchart LR
@@ -13,56 +20,39 @@ flowchart LR
     agent["Claude / MCP client"]
   end
 
-  subgraph NC["Nextcloud (EMS stack)"]
-    inbox["/Customers/&lt;Customer&gt;/[&lt;Site&gt;/]Inbox"]
-    archive["…/Archive/&lt;type&gt;/&lt;yyyy&gt;"]
-    review["…/Review"]
-  end
-
-  subgraph CT["ems-contracts (compose project, joins ems_default)"]
-    worker["contracts-worker<br/>poll · ingest · reminders ·<br/>site sync · weekly advice"]
-    web["contracts (web)<br/>JSON API + SPA :3150"]
-    mcp["contracts-mcp<br/>Streamable HTTP :3151/mcp"]
-    db[("contracts-db<br/>MariaDB 11")]
-    files[("/data/docs<br/>originals by sha256")]
-    subgraph Domain["domain (pure, unit-tested)"]
-      pricing["pricing<br/>formula → €/MWh"]
-      offers["offer comparison<br/>price · risk · service"]
-      risk["risk scoring"]
-      oblig["obligations &<br/>renewal timeframe"]
-      inv["invoice verification"]
-      budget["budget variance<br/>weather · usage · market · hedge"]
-      supp["supplier scorecards"]
-      rec["procurement advice"]
+  subgraph NAS["QNAP — Docker"]
+    subgraph EMS["EMS stack (project ems, unchanged)"]
+      nc["Nextcloud<br/>/Customers/&lt;Customer&gt;/[&lt;Site&gt;/]Inbox"]
+      emsdb[("EMS MariaDB<br/>Sites · Assets · site_period_costs ·<br/>SpotPrices · TradingProductPrices ·<br/>SiteEnergyContracts · Notifications")]
+      ollama["Ollama<br/>llama3.2 (+ optional vision model)"]
+      edge["edge nginx"]
+      bell["EMS notification bell"]
+    end
+    subgraph CT["ems-contracts (own compose project, joins ems_default)"]
+      worker["contracts-worker<br/>poll · ingest · reminders ·<br/>site sync · weekly advice"]
+      web["contracts (web)<br/>JSON API + UI :3150"]
+      mcp["contracts-mcp<br/>:3151/mcp"]
+      db[("contracts-db<br/>MariaDB 11")]
+      files[("/data/docs<br/>originals by sha256")]
     end
   end
 
-  claude["Claude API<br/>classify + extract<br/>(structured output)"]
-
-  subgraph EMS["EMS stack (project ems)"]
-    api["api :3141<br/>/api/contracts-bridge/v1"]
-    emsdb[("EMS MariaDB<br/>SitePeriodCost · SpotPrice ·<br/>TradingProductPrice · Sites")]
-    bell["EMS notification bell"]
-    edge["edge nginx<br/>contracts.ems.local"]
-  end
-
+  claude["Claude API<br/>(escalation / scans)"]
   smtp["SMTP"]
 
-  staff --> inbox
-  worker -- "WebDAV PROPFIND/GET/MOVE" --> inbox
-  worker --> archive & review
-  worker -- "PDF / image / text" --> claude
-  worker --> files & db
-  worker --> Domain
-  web --> db & Domain
-  mcp --> db & Domain
-  worker & web -- "ems_v1_ service token" --> api
-  api --> emsdb
-  api --> bell
-  worker -- "notify by role & preference" --> smtp
-  users -- "browser" --> edge --> web
+  staff --> nc
+  worker -- "WebDAV poll / move" --> nc
+  worker -- "text / image, JSON schema" --> ollama
+  worker -. "contracts, offers, invoices,<br/>scans, low confidence" .-> claude
+  worker --> db & files
+  web & mcp --> db
+  worker & web -- "contracts_ro:<br/>SELECT 7 tables" --> emsdb
+  worker -- "INSERT Notifications" --> emsdb
+  emsdb --> bell
+  worker --> smtp
+  users --> web
+  users -. "contracts.ems.local (optional)" .-> edge -.-> web
   agent -- "Bearer token" --> mcp
-  web -. "in-app centre / mail / EMS bell" .-> users
 ```
 
 ## Ingest pipeline
@@ -72,36 +62,116 @@ sequenceDiagram
   autonumber
   participant NC as Nextcloud Inbox
   participant W as contracts-worker
+  participant O as Ollama (local)
   participant C as Claude
   participant DB as contracts-db
-  participant EMS as EMS bridge
+  participant E as EMS DB (contracts_ro)
   participant U as Users
 
   W->>NC: PROPFIND every 2 min
   NC-->>W: new file
-  W->>W: sha256 → duplicate? (skip)
-  W->>C: document/image block + one JSON schema<br/>(type, industry, all type-specific fields)
-  C-->>W: DocumentExtraction (validated with zod)
-  W->>DB: Document + typed record (Contract/Offer, Invoice, Advance, Asset, Receipt, BankTx)
-  alt contract / offer
-    W->>W: risk score, obligations (notice deadline, renewal window, offer expiry)
-  else invoice
-    W->>EMS: period energy + market indices
-    W->>W: verify lines (volume, unit price vs formula, arithmetic, VAT, overlaps, advances)
+  W->>W: sha256 → duplicate? skip
+  alt PDF with text layer / text / image (vision model set)
+    W->>O: text or image + one JSON schema (format=schema)
+    O-->>W: extraction + confidence
+  else scanned PDF / image without vision model
+    W->>W: local cannot read → escalate
   end
-  W->>U: notify roles (procurement/commercial/finance/technical) per preference
-  W->>NC: MOVE to Archive/<type>/<yyyy> (or Review if confidence < 0.6 / failed)
+  opt auto mode: failed, invalid, confidence < 0.75, or contract/offer/invoice
+    W->>C: native PDF / image + same schema
+    C-->>W: extraction (validated with zod)
+  end
+  W->>DB: Document (+ provider log) and typed record
+  alt contract / offer
+    W->>W: risk score, obligations (notice, renewal window, offer expiry)
+  else invoice
+    W->>E: period energy, market indices
+    W->>W: line checks: volume, price vs formula, arithmetic, VAT, overlaps, advances
+  end
+  W->>U: notify by role & preference (mail, in-app, EMS bell)
+  W->>NC: MOVE to Archive/<type>/<yyyy> or Review
+```
+
+## Components
+
+```mermaid
+flowchart TB
+  subgraph src
+    ingest["ingest/<br/>nextcloud.js · pipeline.js"]
+    llm["llm/<br/>extract.js (router) · ollama.js · claude.js · schemas.js"]
+    emsA["ems/<br/>client.js · schema.js (pinned contract) · aggregate.js"]
+    domain["domain/ (pure, unit-tested)<br/>pricing · offers · risk · obligations ·<br/>invoices · budget · suppliers · recommendations"]
+    services["services/<br/>insights.js · verification.js"]
+    notify["notify/"]
+    web["web/ API + SPA"]
+    mcp["mcp/ 13 tools"]
+    jobs["jobs/worker.js"]
+  end
+  jobs --> ingest --> llm
+  ingest --> domain
+  ingest --> notify
+  services --> domain & emsA
+  web & mcp --> services
+  jobs --> services & emsA & notify
 ```
 
 ## Decisions
 
+### 1. Stand-alone repository, linked to the EMS by network + database user
+| Option | Verdict |
+|---|---|
+| Feature branch / module inside the EMS repo | Rejected: couples release cadence, inherits the EMS RBAC/tenant/retention registries for tables that are not about sites, and every EMS deploy (`up --remove-orphans`) would own these containers. |
+| A bridge API added to the EMS | Rejected for now: needs an EMS code change and an EMS release before this service can ship. |
+| **Read-only DB user on the EMS MariaDB** | **Chosen.** No EMS change. `src/ems/schema.js` is the whole contract (tables + columns), verified at boot and on every site sync; if an EMS upgrade moves a column the link switches itself off with the column named, and results show as "unverified". Grants are generated from that file: SELECT on 7 tables, INSERT (+ SELECT id, dedupeKey) on `Notifications`, nothing else — tested, including that `Users`, UPDATE and DELETE are denied. |
+
+Trade-off accepted: the EMS tenant-scoping hooks do not run on raw SQL, so the adapter
+filters by `EMS_TENANT_ID` itself, and the schema contract must be re-verified when the
+EMS changes the listed tables (CI job in the plan).
+
+### 2. Ollama and/or Claude for reading documents
+`CONTRACTS_LLM_PROVIDER = auto | ollama | claude` (default `auto`).
+
+| | Ollama (EMS container) | Claude |
+|---|---|---|
+| Data leaves the NAS | No | Yes (Anthropic API) |
+| Cost per document | 0 | per token |
+| Reads scanned PDFs / photos | Only with a vision model (not pulled by default; ~3 GB+) | Yes, natively |
+| Long formula-heavy contracts | Weak with the 3B `llama3.2` the EMS already runs (3 GB memory cap, one model resident) | Strong |
+
+`auto`: local first; escalate to Claude when the local model cannot read the file, the
+output fails the schema, confidence < 0.75, or the type is contract/offer/invoice (the
+documents that drive money decisions). Every attempt is logged on the document
+(`extractionLog`) with the reason for escalation. Without a Claude key, `auto` keeps the
+local reading and the confidence threshold sends weak ones to Review. Thresholds and the
+always-confirm types are env settings, to be tuned on a real eval set (plan, block 3).
+
+### 3. Why not Actual Budget
+The original idea leaned on Actual Budget's
+[Balance Forecast report](https://actualbudget.org/docs/experimental/balance-forecast-report).
+We reviewed it and do not run the `actualbudget/actual-server` container:
+
+| Need here | Actual Budget |
+|---|---|
+| Budget in **volume × price** per utility (MWh, m³), hedged volume, price indices | Money only: accounts, transactions, categories, schedules. No quantities, units or prices. |
+| Variance explained by weather, usage, market, hedge | Forecast projects balances from **scheduled transactions** or Tracking-Budget plans; no drivers, no explanation. |
+| Actuals from the EMS (measured energy), invoices and advances | No connector; would need a custom importer per source. |
+| Multi-customer, roles (procurement / finance / …), per-role notifications | One budget file per sync ID; "a budget can be open in one tab at a time"; no organisations or roles. |
+| Server-side jobs, API for UI + MCP | "Actual **does not** expose HTTP endpoints"; the Node API (`@actual-app/api`) downloads a local copy of the budget file to work on. |
+| Stable feature | The report is marked **experimental** — "we may decide to remove the feature in a future release". Tracking-Budget mode stops at 12 months. |
+
+What we kept from the idea: a monthly view of budget vs. advance vs. actual and a
+forward projection (advance revision from YTD run-rate + forecast). If a customer
+already uses Actual for their own finances, a one-way **export** of our monthly
+actuals/advances as transactions via `@actual-app/api` `importTransactions` is a small,
+optional story — Actual as a consumer of our numbers, not as the engine.
+
+### 4. Other decisions
 | Decision | Why |
 |---|---|
-| Separate repo + compose project (`ems-contracts`), attached to `ems_default` as an **external** network | EMS's `qnap-deploy.sh` runs `up --remove-orphans`; any container in project `ems` it doesn't declare would be deleted. Own release cadence, own DB, can't break EMS boot. |
-| Own MariaDB, not a schema in the EMS DB | No coupling to EMS `sync()` / tenancy / retention registries; this service's tables are about documents and suppliers, not sites. |
-| A narrow **bridge** on the EMS api (`/api/contracts-bridge/v1`) instead of calling dashboard routes | Dashboard routes are web-service, session-auth, licence-gated and page-shaped. The bridge is token-scoped (`site:read`, `energy:read`, `analysis:read`, `notification:write`), tenant-filtered and versioned. |
-| Polling WebDAV, not Nextcloud webhooks | `webhook_listeners` is optional and the QNAP runs Nextcloud as a Container Station app; a PROPFIND on a few Inbox folders every 2 min costs nothing. |
-| One Claude call per document: classify + extract with a single JSON schema | Half the latency and cost of classify-then-extract; type-specific blocks are nullable. PDFs and photos go in natively, so no OCR stage. |
-| Price stored as **components** (fixed / indexed × coefficient + adder / fees / %) | Offers with different structures are only comparable after pricing each on the same volume and market view; collapsing at extraction would hide that. |
-| Separate MCP server, not tools inside EMS's MCP | EMS's MCP cannot proxy another server; an MCP client connects to both. |
-| One image, three roles (`web`, `worker`, `mcp`); only `web` owns schema sync | Three containers syncing at once race on CREATE INDEX (observed in the first local run). |
+| Own compose project on `ems_default` as an **external** network | EMS's deploy runs `up --remove-orphans`; any container in project `ems` it doesn't declare would be deleted. |
+| Own MariaDB | Can't break the EMS boot with a schema change; EMS `sync()` never sees these tables. |
+| Polling WebDAV, not Nextcloud webhooks | `webhook_listeners` is optional and Nextcloud runs as a Container Station app on the QNAP; a PROPFIND on a few folders every 2 min costs nothing. |
+| One model call per document (classify + extract, one schema) | Half the latency/cost of two calls; type-specific blocks are nullable. Same schema for Ollama (`format`) and Claude (`output_config.format`). |
+| Prices stored as components (fixed / indexed × coef + adder / fees / %) | Offers are only comparable after pricing each on the same volume and market view. |
+| Separate MCP server | The EMS MCP cannot proxy another server; a client connects to both. |
+| One image, three roles; only `web` owns schema sync | Three containers syncing at once raced on CREATE INDEX in the first local run. |

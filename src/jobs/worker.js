@@ -6,7 +6,7 @@ import { ingest } from '../ingest/pipeline.js';
 import { Obligation, Contract, Site, Customer } from '../db/models.js';
 import { dueReminders } from '../domain/obligations.js';
 import { notify } from '../notify/index.js';
-import { ems } from '../ems/client.js';
+import { ems, checkEmsSchema } from '../ems/client.js';
 import { recommendation } from '../services/insights.js';
 import { config } from '../config.js';
 import { Op } from 'sequelize';
@@ -76,8 +76,11 @@ export async function remindObligations() {
 
 /** Mirror EMS customers/sites (and create their Nextcloud folders). */
 export async function syncSites() {
+  // Re-verify the EMS schema each sync: an EMS upgrade can rename a column under us.
+  const link = await checkEmsSchema();
+  if (!link.ok) return { skipped: link.reason };
   const sites = await ems.sites();
-  if (!sites) return { skipped: 'EMS bridge unavailable' };
+  if (!sites) return { skipped: 'EMS query failed' };
   let n = 0;
   for (const s of sites) {
     const [cust] = await Customer.findOrCreate({ where: { emsCustomerId: s.customerId }, defaults: { name: s.customerName, folder: safe(s.customerName) } });

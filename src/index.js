@@ -15,6 +15,11 @@ if (owner && adminEmail && process.env.CONTRACTS_ADMIN_PASSWORD && !(await AppUs
   console.log(`[boot] created admin ${adminEmail}`);
 }
 
+// EMS link: verify the EMS schema still matches src/ems/schema.js (non-fatal).
+const { checkEmsSchema } = await import('./ems/client.js');
+const ems = await checkEmsSchema();
+console.log(`[ems] ${ems.ok ? 'linked' : 'not linked'} — ${ems.reason}`);
+
 const role = config.role;
 if (role === 'web' || role === 'all') {
   const { createApp } = await import('./web/app.js');

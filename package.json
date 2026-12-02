@@ -5,7 +5,9 @@
   "description": "Contract & procurement intelligence for the FleX EMS: folder-drop document intake, offer comparison, risk, deadlines, invoice verification, budgets, supplier scorecards and procurement advice, exposed over MCP.",
   "type": "module",
   "main": "src/index.js",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node src/index.js",
     "dev": "CONTRACTS_ROLE=all node --watch src/index.js",
@@ -19,6 +21,7 @@
     "mariadb": "^3.5.5",
     "nodemailer": "^10.6.2",
     "sequelize": "^6.37.8",
+    "unpdf": "^2.2.3",
     "webdav": "^5.11.0",
     "zod": "^4.6.7"
   }

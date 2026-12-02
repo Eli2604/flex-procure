@@ -45,9 +45,9 @@ export async function ingest(buf, meta, { extractor = extractDocument } = {}) {
   try {
     const r = await extractor(buf, meta.mime, { fileName: meta.fileName, customerName: customer?.name, folderPath: meta.sourcePath });
     x = r.extraction;
-    await doc.update({ model: r.model });
+    await doc.update({ model: r.model, extractionLog: r.attempts || null });
   } catch (e) {
-    await doc.update({ status: 'failed', error: e.message });
+    await doc.update({ status: 'failed', error: e.message, extractionLog: e.attempts || null });
     await notify({ kind: 'review_needed', severity: 'warning', title: `Could not read ${meta.fileName}`, body: e.message, href: `/documents/${doc.id}`, customerId: customer?.id, dedupeKey: `fail:${doc.id}` });
     return { document: doc, outcome: 'failed' };
   }

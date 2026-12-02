@@ -2,16 +2,19 @@
 # qnap-install.sh — runs ON the QNAP (called by qnap-deploy.sh, or by hand:
 #   cd /share/Container/ems-contracts && bash app/scripts/qnap-install.sh )
 #
-# Idempotent. Every step detects what is already there and only fills gaps, so
+# Stand-alone: nothing in the EMS repo or its containers' code changes. The
+# link to EMS is a least-privilege database user plus the EMS network.
+#
+# Idempotent — every step detects what is there and fills only the gaps, so
 # re-running it is how you upgrade. Steps:
-#   1. discover the EMS stack (network, api container, Nextcloud container)
+#   1. discover the EMS stack (network, db, ollama, nextcloud, edge)
 #   2. write .env with generated secrets (existing values are kept)
-#   3. provision Nextcloud: contracts-bot user, app password, /Customers root,
-#      `contracts` group share so staff can drop files from their own account
-#   4. mint an EMS service token inside the EMS api container
-#   5. build (or pull) the image and `docker compose up -d`
-#   6. register the edge route in the EMS nginx (contracts.ems.local + /contracts/)
-#   7. wait for health and print the MCP/UI connection details
+#   3. build (or pull) the image
+#   4. EMS link: create `contracts_ro` on the EMS MariaDB with the grants
+#      generated from src/ems/schema.js (SELECT on 7 tables, INSERT on Notifications)
+#   5. Ollama: check the text model is present; optionally pull a vision model
+#   6. Nextcloud: contracts-bot user, app password, /Customers shared with group `contracts`
+#   7. docker compose up, optional edge route, health check, summary
 
 set -euo pipefail
 BASE="$(pwd)"
@@ -33,7 +36,9 @@ setenv() {
     local tmp; tmp="$(mktemp)"; awk -v k="$k" -v v="$v" -F= 'BEGIN{OFS="="} $1==k{$0=k"="v} {print}' "$ENV_FILE" > "$tmp" && cat "$tmp" > "$ENV_FILE" && rm -f "$tmp"
   else echo "${k}=${v}" >> "$ENV_FILE"; fi
 }
-ensure() { local cur; cur="$(getenv "$1")"; if [ -z "$cur" ] || [ "$cur" = "change-me" ]; then setenv "$1" "$2"; echo "  set $1"; fi; }
+unset_or_placeholder() { local v; v="$(getenv "$1")"; [ -z "$v" ] || [ "$v" = "change-me" ]; }
+ensure() { if unset_or_placeholder "$1"; then setenv "$1" "$2"; echo "  set $1"; fi; }
+svc() { docker ps --filter "label=com.docker.compose.project=${2:-ems}" --filter "label=com.docker.compose.service=$1" --format '{{.Names}}' | head -1; }
 
 command -v docker >/dev/null || die "docker not found (Container Station installed?)"
 docker compose version >/dev/null 2>&1 || die "docker compose plugin not available"
@@ -42,60 +47,116 @@ docker compose version >/dev/null 2>&1 || die "docker compose plugin not availab
 say "Discovering the EMS stack"
 EMS_NETWORK="$(getenv EMS_NETWORK)"; EMS_NETWORK="${EMS_NETWORK:-ems_default}"
 docker network inspect "$EMS_NETWORK" >/dev/null 2>&1 || die "Docker network '$EMS_NETWORK' not found. Is the EMS stack running? (set EMS_NETWORK in $ENV_FILE)"
-EMS_API="$(docker ps --filter "label=com.docker.compose.project=ems" --filter "label=com.docker.compose.service=api" --format '{{.Names}}' | head -1)"
-[ -n "$EMS_API" ] && echo "  EMS api: $EMS_API" || warn "EMS api container not found; the bridge token step will be skipped"
+EMS_DB="$(svc db)"
+OLLAMA="$(docker ps --filter name='^ollama$' --format '{{.Names}}' | head -1)"; OLLAMA="${OLLAMA:-$(svc ollama)}"
 NC="${NC_CONTAINER:-$(docker ps --format '{{.Names}}\t{{.Image}}' | awk -F'\t' '$2 ~ /(^|\/)nextcloud(:|$)/ {print $1; exit}')}"
-[ -n "$NC" ] && echo "  Nextcloud: $NC" || warn "No Nextcloud container found; folder drop disabled until NEXTCLOUD_URL/APP_PASSWORD are set"
-EDGE="$(docker ps --filter "label=com.docker.compose.project=ems" --filter "label=com.docker.compose.service=edge" --format '{{.Names}}' | head -1)"
-[ -n "$EDGE" ] && echo "  EMS edge: $EDGE (UI will be served as contracts.ems.local)" || echo "  no EMS edge: UI published on the LAN at :3150"
+EDGE="$(svc edge)"
+echo "  EMS db:    ${EMS_DB:-not found}"
+echo "  Ollama:    ${OLLAMA:-not found}"
+echo "  Nextcloud: ${NC:-not found}"
+echo "  Edge:      ${EDGE:-not found}"
+LAN_IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}' | head -1)"
 
 # ── 2. .env ──────────────────────────────────────────────────────────────────
 say "Writing ${ENV_FILE} (existing values kept)"
-cp -n "${APP}/.env.example" "$ENV_FILE" 2>/dev/null || true
+[ -f "$ENV_FILE" ] || cp "${APP}/.env.example" "$ENV_FILE"
 chmod 600 "$ENV_FILE"
-LAN_IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}' | head -1)"
 ensure CONTRACTS_SESSION_SECRET "$(rand 48)"
 ensure CONTRACTS_API_TOKEN "ctr_$(rand 40)"
 ensure CONTRACTS_DB_PASSWORD "$(rand 32)"
 ensure CONTRACTS_DB_ROOT_PASSWORD "$(rand 32)"
 ensure CONTRACTS_ADMIN_PASSWORD "$(rand 16)"
 [ "$(getenv CONTRACTS_ADMIN_EMAIL)" = "admin@example.com" ] && setenv CONTRACTS_ADMIN_EMAIL "admin@ems.local"
-if [ -n "$EDGE" ]; then
-  ensure CONTRACTS_PUBLIC_URL "https://contracts.ems.local"
-else
-  # No edge to proxy through: publish on the LAN rather than loopback, or nobody can open it.
-  ensure CONTRACTS_PUBLISH "0.0.0.0:3150"
-  ensure CONTRACTS_PUBLIC_URL "http://${LAN_IP:-ems.local}:3150"
-fi
+ensure CONTRACTS_PUBLISH "0.0.0.0:3150"
+ensure CONTRACTS_PUBLIC_URL "http://${LAN_IP:-127.0.0.1}:3150"
 setenv EMS_NETWORK "$EMS_NETWORK"
 setenv CONTRACTS_DATA_DIR "$DATA_DIR"
-[ -n "$(getenv ANTHROPIC_API_KEY | grep -v change-me)" ] || {
+if unset_or_placeholder ANTHROPIC_API_KEY; then
   # Reuse the EMS stack's key when it has one (same organisation, same billing).
-  K="$( [ -n "$EMS_API" ] && docker exec "$EMS_API" printenv ANTHROPIC_API_KEY 2>/dev/null || true)"
-  [ -z "$K" ] && [ -f /share/Container/ems/.env ] && K="$(grep -E '^ANTHROPIC_API_KEY=' /share/Container/ems/.env | cut -d= -f2-)"
-  if [ -n "$K" ] && [ "$K" != "change-me" ]; then setenv ANTHROPIC_API_KEY "$K"; echo "  ANTHROPIC_API_KEY reused from EMS"; else warn "ANTHROPIC_API_KEY not set: documents will be stored but not classified. Add it to $ENV_FILE and re-run."; fi
-}
+  K=""; API="$(svc api)"
+  [ -n "$API" ] && K="$(docker exec "$API" printenv ANTHROPIC_API_KEY 2>/dev/null || true)"
+  [ -z "$K" ] && [ -f /share/Container/ems/.env ] && K="$(grep -E '^ANTHROPIC_API_KEY=' /share/Container/ems/.env | cut -d= -f2- || true)"
+  if [ -n "$K" ] && [ "$K" != "change-me" ]; then setenv ANTHROPIC_API_KEY "$K"; echo "  ANTHROPIC_API_KEY reused from EMS"
+  else warn "No ANTHROPIC_API_KEY: extraction runs on Ollama only (CONTRACTS_LLM_PROVIDER=auto falls back to local)."; fi
+fi
 mkdir -p "$DATA_DIR"; chown 1000:1000 "$DATA_DIR" 2>/dev/null || true
+ln -sf "$ENV_FILE" "$APP/.env"
 
-# ── 3. Nextcloud ─────────────────────────────────────────────────────────────
+# ── 3. image ─────────────────────────────────────────────────────────────────
+cd "$APP"
+if [ "$MODE" = "pull" ]; then
+  say "Pulling image"; setenv CONTRACTS_IMAGE "ghcr.io/eli2604/ems-contracts"
+  docker compose --env-file "$ENV_FILE" -p ems-contracts pull contracts
+  IMG="ghcr.io/eli2604/ems-contracts:$(getenv CONTRACTS_IMAGE_TAG)"
+else
+  say "Building image on the NAS"
+  docker build -q -t ems-contracts:local . >/dev/null
+  setenv CONTRACTS_IMAGE "ems-contracts"; setenv CONTRACTS_IMAGE_TAG "local"
+  IMG="ems-contracts:local"
+fi
+
+# ── 4. EMS link (least-privilege DB user) ────────────────────────────────────
+if [ -n "$EMS_DB" ]; then
+  say "Linking to the EMS database (${EMS_DB})"
+  ROOTPW="$(docker exec "$EMS_DB" printenv MARIADB_ROOT_PASSWORD 2>/dev/null || true)"
+  EMS_DBNAME="$(docker exec "$EMS_DB" printenv MARIADB_DATABASE 2>/dev/null || echo ems)"
+  if [ -z "$ROOTPW" ] || [ "$ROOTPW" = "ems-root-change-me" ]; then
+    warn "EMS root password not available from ${EMS_DB}; create the user by hand (docs/DEPLOY.md) and set EMS_DB_PASSWORD"
+  elif docker exec -e MYSQL_PWD="$ROOTPW" "$EMS_DB" mariadb -uroot -e "SELECT 1" >/dev/null 2>&1; then
+    unset_or_placeholder EMS_DB_PASSWORD && setenv EMS_DB_PASSWORD "$(rand 32)"
+    PW="$(getenv EMS_DB_PASSWORD)"
+    GRANTS="$(docker run --rm --entrypoint node "$IMG" -e "import('./src/ems/schema.js').then(m=>console.log(m.grantSql('contracts_ro')))" | sed "s/\${DB}/${EMS_DBNAME}/g")"
+    docker exec -i -e MYSQL_PWD="$ROOTPW" "$EMS_DB" mariadb -uroot <<SQL
+CREATE USER IF NOT EXISTS 'contracts_ro'@'%' IDENTIFIED BY '${PW}';
+ALTER USER 'contracts_ro'@'%' IDENTIFIED BY '${PW}';
+REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'contracts_ro'@'%';
+${GRANTS}
+FLUSH PRIVILEGES;
+SQL
+    setenv EMS_DB_HOST "$EMS_DB"; setenv EMS_DB_NAME "$EMS_DBNAME"; setenv EMS_DB_USER contracts_ro; setenv EMS_MODE db
+    echo "  contracts_ro granted (SELECT on 7 tables, INSERT on Notifications)"
+  else
+    warn "Could not log in to ${EMS_DB} as root; EMS link left off"
+  fi
+else
+  warn "No EMS db container (external database?). Create contracts_ro there (docs/DEPLOY.md) and set EMS_DB_HOST/EMS_DB_PASSWORD."
+fi
+
+# ── 5. Ollama ────────────────────────────────────────────────────────────────
+if [ -n "$OLLAMA" ]; then
+  say "Checking Ollama (${OLLAMA})"
+  setenv OLLAMA_URL "http://${OLLAMA}:11434"
+  TEXT="$(getenv CONTRACTS_OLLAMA_TEXT_MODEL)"; TEXT="${TEXT:-llama3.2}"
+  if docker exec "$OLLAMA" ollama list 2>/dev/null | awk 'NR>1{print $1}' | grep -q "^${TEXT}\(:latest\)\?$"; then
+    echo "  text model ${TEXT} present"
+  else
+    warn "text model ${TEXT} not pulled; local extraction will fail over to Claude. Pull: docker exec ${OLLAMA} ollama pull ${TEXT}"
+  fi
+  VISION="$(getenv CONTRACTS_OLLAMA_VISION_MODEL)"
+  if [ -n "$VISION" ] && [ "${CONTRACTS_OLLAMA_PULL_VISION:-0}" = "1" ]; then
+    say "Pulling vision model ${VISION} (several GB)"; docker exec "$OLLAMA" ollama pull "$VISION"
+  fi
+else
+  setenv CONTRACTS_LLM_PROVIDER claude
+  warn "No Ollama container: extraction set to Claude only"
+fi
+
+# ── 6. Nextcloud ─────────────────────────────────────────────────────────────
 if [ -n "$NC" ]; then
   say "Provisioning Nextcloud (${NC})"
   occ() { docker exec -u www-data "$NC" php occ "$@"; }
   BOT="$(getenv NEXTCLOUD_USER)"; BOT="${BOT:-contracts-bot}"; setenv NEXTCLOUD_USER "$BOT"
   if ! occ user:info "$BOT" >/dev/null 2>&1; then
-    BOTPW="$(rand 32)"
-    docker exec -u www-data -e OC_PASS="$BOTPW" "$NC" php occ user:add --password-from-env --display-name "EMS Contracts" "$BOT" >/dev/null
+    docker exec -u www-data -e OC_PASS="$(rand 32)" "$NC" php occ user:add --password-from-env --display-name "EMS Contracts" "$BOT" >/dev/null
     echo "  created user $BOT"
   fi
   occ group:add contracts >/dev/null 2>&1 || true
   occ group:adduser contracts "$BOT" >/dev/null 2>&1 || true
-  if [ -z "$(getenv NEXTCLOUD_APP_PASSWORD | grep -v change-me)" ]; then
+  if unset_or_placeholder NEXTCLOUD_APP_PASSWORD; then
     APW="$(occ user:auth-tokens:add "$BOT" 2>/dev/null | grep -oE '[A-Za-z0-9-]{20,}' | tail -1 || true)"
     [ -z "$APW" ] && APW="$(occ user:add-app-password "$BOT" 2>/dev/null | grep -oE '[A-Za-z0-9-]{20,}' | tail -1 || true)"
-    [ -n "$APW" ] && { setenv NEXTCLOUD_APP_PASSWORD "$APW"; echo "  app password minted"; } || warn "Could not mint an app password; create one for $BOT in Nextcloud and put it in NEXTCLOUD_APP_PASSWORD"
+    [ -n "$APW" ] && { setenv NEXTCLOUD_APP_PASSWORD "$APW"; echo "  app password minted"; } || warn "Could not mint an app password; create one for $BOT and set NEXTCLOUD_APP_PASSWORD"
   fi
-  # How the containers reach Nextcloud: by name over the EMS network when it is
-  # attached there, else via the host's published port.
   if docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$NC" | grep -qw "$EMS_NETWORK"; then
     NCURL="http://${NC}"
   else
@@ -103,71 +164,48 @@ if [ -n "$NC" ]; then
     NCURL="http://${LAN_IP}:${PORT:-8080}"
   fi
   setenv NEXTCLOUD_URL "$NCURL"; echo "  NEXTCLOUD_URL=$NCURL"
-  # Trust the hostname we will call it by, or Nextcloud answers 400.
-  occ config:system:get trusted_domains | grep -qx "${NCURL#http://}" || {
-    N="$(occ config:system:get trusted_domains | wc -l)"; occ config:system:set trusted_domains "$N" --value="${NCURL#http://}" >/dev/null; }
-  # Root folder + share with the `contracts` group, through the OCS API inside the container.
+  NCHOST="${NCURL#http://}"; NCHOST="${NCHOST%%:*}"
+  occ config:system:get trusted_domains 2>/dev/null | grep -qx "$NCHOST" || {
+    N="$(occ config:system:get trusted_domains 2>/dev/null | wc -l)"; occ config:system:set trusted_domains "$N" --value="$NCHOST" >/dev/null; }
   APW="$(getenv NEXTCLOUD_APP_PASSWORD)"; ROOT="$(getenv NEXTCLOUD_ROOT)"; ROOT="${ROOT:-/Customers}"
   if [ -n "$APW" ] && [ "$APW" != "change-me" ]; then
-    DAV="http://localhost/remote.php/dav/files/${BOT}${ROOT}"
-    docker exec "$NC" curl -s -o /dev/null -u "${BOT}:${APW}" -X MKCOL "$DAV" || true
+    docker exec "$NC" curl -s -o /dev/null -u "${BOT}:${APW}" -X MKCOL "http://localhost/remote.php/dav/files/${BOT}${ROOT}" || true
     docker exec "$NC" curl -s -o /dev/null -u "${BOT}:${APW}" -H 'OCS-APIRequest: true' -X POST \
       "http://localhost/ocs/v2.php/apps/files_sharing/api/v1/shares" -d "path=${ROOT}" -d shareType=1 -d shareWith=contracts -d permissions=31 || true
     echo "  ${ROOT} shared with group 'contracts' (add staff: occ group:adduser contracts <user>)"
   fi
-fi
-
-# ── 4. EMS service token ─────────────────────────────────────────────────────
-if [ -n "$EMS_API" ] && [ -z "$(getenv EMS_SERVICE_TOKEN | grep -v change-me)" ]; then
-  say "Minting an EMS service token in ${EMS_API}"
-  TOKEN="$(docker exec -w /app/server "$EMS_API" node -e "
-    require('./src/models');
-    require('./src/services/deviceTokens').create({ name: 'ems-contracts', scopes: ['site:read','energy:read','analysis:read','simulation:read','notification:write'], createdBy: 'qnap-install' })
-      .then(r => { console.log(r.token); process.exit(0); }).catch(e => { console.error(e.message); process.exit(1); });" 2>/dev/null | grep -E '^ems_v1_' | tail -1 || true)"
-  if [ -n "$TOKEN" ]; then setenv EMS_SERVICE_TOKEN "$TOKEN"; echo "  token stored (revoke at EMS /admin/tokens → ems-contracts)"
-  else warn "Token mint failed; create one at EMS /admin/tokens (scopes site:read energy:read analysis:read simulation:read notification:write) and set EMS_SERVICE_TOKEN"; fi
-fi
-setenv EMS_API_URL "http://${EMS_API:-api}:3141"
-
-# ── 5. image + compose ───────────────────────────────────────────────────────
-cd "$APP"
-if [ "$MODE" = "pull" ]; then
-  say "Pulling image"; setenv CONTRACTS_IMAGE "ghcr.io/eli2604/ems-contracts"
-  docker compose --env-file "$ENV_FILE" pull
 else
-  say "Building image on the NAS"
-  docker build -t ems-contracts:local .
-  setenv CONTRACTS_IMAGE "ems-contracts"; setenv CONTRACTS_IMAGE_TAG "local"
+  warn "No Nextcloud container: folder drop disabled until NEXTCLOUD_URL/NEXTCLOUD_APP_PASSWORD are set"
 fi
-ln -sf "$ENV_FILE" "$APP/.env"
+
+# ── 7. start ─────────────────────────────────────────────────────────────────
 say "Starting containers"
 docker compose --env-file "$ENV_FILE" -p ems-contracts up -d --remove-orphans
 
-# ── 6. edge route in EMS nginx ───────────────────────────────────────────────
-if [ -n "$EDGE" ] && docker exec "$EDGE" sh -c 'grep -rqs "contracts.ems.local" /etc/nginx/' 2>/dev/null \
-   && ! docker exec "$EDGE" test -f /etc/nginx/conf.d/zz-contracts.conf; then
-  say "EMS edge already routes contracts.ems.local (EMS release with the bridge) — nothing to add"
-elif [ -n "$EDGE" ]; then
-  say "Registering contracts.ems.local on the EMS edge (${EDGE})"
-  docker cp "$APP/deploy/nginx/contracts.conf" "$EDGE:/etc/nginx/conf.d/zz-contracts.conf" && \
-    docker exec "$EDGE" nginx -t >/dev/null 2>&1 && docker exec "$EDGE" nginx -s reload && echo "  edge reloaded" || \
-    { docker exec "$EDGE" rm -f /etc/nginx/conf.d/zz-contracts.conf; warn "edge rejected the route; removed it again (UI stays on :3150)"; }
-  echo "  (persist it in the EMS repo: deploy/nginx/edge.conf — branch feat/contracts-bridge)"
+if [ -n "$EDGE" ] && [ "${CONTRACTS_EDGE_ROUTE:-1}" = "1" ]; then
+  # Optional convenience: contracts.ems.local on the EMS edge. Lives only in the
+  # running edge container (re-applied on every deploy of this service; an EMS
+  # redeploy drops it). The UI stays reachable on :3150 either way.
+  docker cp "$APP/deploy/nginx/contracts.conf" "$EDGE:/etc/nginx/conf.d/zz-contracts.conf" >/dev/null 2>&1 && \
+    docker exec "$EDGE" nginx -t >/dev/null 2>&1 && docker exec "$EDGE" nginx -s reload >/dev/null 2>&1 && echo "  edge: contracts.ems.local routed" || \
+    { docker exec "$EDGE" rm -f /etc/nginx/conf.d/zz-contracts.conf 2>/dev/null; warn "edge rejected the route; removed it again"; }
 fi
 
-# ── 7. health + summary ──────────────────────────────────────────────────────
 say "Waiting for health"
-for i in $(seq 1 40); do
-  if docker exec ems-contracts-contracts-1 wget -qO- "http://127.0.0.1:3150$(getenv CONTRACTS_BASE_PATH)/health" >/dev/null 2>&1; then OK=1; break; fi; sleep 3
+OK=0
+for _ in $(seq 1 40); do
+  H="$(docker exec ems-contracts-contracts-1 wget -qO- "http://127.0.0.1:3150/health" 2>/dev/null || true)"
+  [ -n "$H" ] && { OK=1; break; }; sleep 3
 done
 docker compose --env-file "$ENV_FILE" -p ems-contracts ps
-[ "${OK:-0}" = 1 ] || { docker compose --env-file "$ENV_FILE" -p ems-contracts logs --tail 50 contracts; die "contracts did not become healthy"; }
+[ "$OK" = 1 ] || { docker compose --env-file "$ENV_FILE" -p ems-contracts logs --tail 60 contracts; die "contracts did not become healthy"; }
 
 cat <<EOF
 
-✔ EMS Contracts is running ($(cat "$APP/REVISION" 2>/dev/null | cut -c1-8))
-  UI       $(getenv CONTRACTS_PUBLIC_URL)   admin: $(getenv CONTRACTS_ADMIN_EMAIL) / (CONTRACTS_ADMIN_PASSWORD in $ENV_FILE)
-  Drop     Nextcloud → ${ROOT:-/Customers}/<Customer>/Inbox   (folders are created on EMS site sync)
-  MCP      http://${LAN_IP}:3151/mcp  (bind is loopback by default; set CONTRACTS_MCP_PUBLISH=0.0.0.0:3151 to expose)
+✔ EMS Contracts is running ($(cut -c1-8 "$APP/REVISION" 2>/dev/null))
+  health   ${H}
+  UI       $(getenv CONTRACTS_PUBLIC_URL)   admin: $(getenv CONTRACTS_ADMIN_EMAIL) / CONTRACTS_ADMIN_PASSWORD in $ENV_FILE
+  Drop     Nextcloud → ${ROOT:-/Customers}/<Customer>/Inbox  (folders appear after the EMS site sync)
+  MCP      http://${LAN_IP}:3151/mcp — loopback by default; set CONTRACTS_MCP_PUBLISH=0.0.0.0:3151 to expose
            Authorization: Bearer <CONTRACTS_API_TOKEN from $ENV_FILE>
 EOF

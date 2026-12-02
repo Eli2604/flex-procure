@@ -1,81 +1,121 @@
-# Plan — features and stories
+# Plan
 
-Status: ✅ implemented in this repo (v0.1) · 🟡 partial · ⬜ next
+## Next 6 hours — from "built and tested locally" to "running on the QNAP with real documents"
 
-Estimates follow the EMS convention (1 trivial · 3 day · 5 half-week · 8 week).
-Proposed Shortcut epic: **EMS-PROCURE** (or `EMS-FEEDS` + `EMS-UX` if no new epic).
+Each block ends with something checkable. Order matters: later blocks need the earlier ones.
+**You** = Eli (needs your accounts, network or judgement), **Claude** = can be done in a session.
 
-## F1 Document intake (folder drop)
+| Time | Block | Who | Done when |
+|---|---|---|---|
+| 0:00–0:20 | **GitHub.** Create empty private repo `Eli2604/ems-contracts` (no README/licence). Claude adds the remote and pushes `main`. | You → Claude | Repo shows README with the rendered Mermaid diagram; CI run green; `ghcr.io/eli2604/ems-contracts:latest` published |
+| 0:20–1:20 | **QNAP install.** From a machine on the NAS LAN/VPN: `QNAP_HOST=<user>@<nas-ip> bash scripts/qnap-deploy.sh`. Fix first-run issues (Nextcloud app-password command, EMS root password, edge reload). | You + Claude | `/health` shows `db: ok`, `ems.ok: true`, `llm: auto`; UI opens on `:3150`; `contracts_ro` exists on the EMS DB |
+| 1:20–2:00 | **Link check.** Run site sync; confirm customers/sites and EANs match EMS; folders `/Customers/<Customer>/Inbox` appear in Nextcloud; add staff to group `contracts`. | You + Claude | Every EMS site has a folder; a test notification reaches the EMS bell |
+| 2:00–3:30 | **Extraction eval.** 3–5 real (anonymised if needed) documents per type: contract, offer, invoice, advance, receipt, nameplate photo, bank statement. Drop them; record type accuracy, key-field accuracy, which provider answered, escalation reasons, time per document. Tune `CONTRACTS_ESCALATE_CONFIDENCE` / `CONTRACTS_ESCALATE_TYPES`; decide whether to pull a vision model (`CONTRACTS_OLLAMA_VISION_MODEL=qwen2.5vl:3b`, needs the Ollama memory cap raised from 3 GB). | You (documents) + Claude (scoring) | Eval table in `docs/EVAL.md`; thresholds committed |
+| 3:30–4:30 | **Invoice verification on real data.** 2 real electricity invoices for an EMS-measured site: compare line by line, tune tolerances (volume 2 %, price 1 %), check pro-rating against `site_period_costs` coverage. | You + Claude | Both invoices verified with explainable differences or `ok` |
+| 4:30–5:20 | **Degree days for the budget** (open item 7.3): Open-Meteo archive from site lat/lng, Belgian 16.5 °C base, normals; wire into `ems.degreeDays`. Seed one site's 2026 budget. | Claude | Budget screen shows a non-zero weather effect for gas/heat months |
+| 5:20–5:45 | **Backups.** Nightly `mariadb-dump` of `contracts-db` + rsync of `/data/docs` into the NAS backup share. | Claude, you approve target | One restore tested |
+| 5:45–6:00 | **Handover.** Update README/ARCHITECTURE with what changed; create the Shortcut epic/stories from the backlog below (on your confirmation). | Claude | Stories created; open issues listed |
+
+Risks that can eat the buffer: QNAP Ollama is CPU-only with a 3 GB cap (a long contract on `llama3.2` can take minutes — that's why contracts/offers/invoices escalate by default); the EMS DB root password may not be in the container env if the EMS uses an external database (then create `contracts_ro` by hand — [DEPLOY.md](DEPLOY.md)).
+
+## Backlog — features and stories
+
+✅ implemented · 🟡 partial · ⬜ next. Estimates: 1 trivial · 3 day · 5 half-week · 8 week.
+Proposed Shortcut epic: **EMS-PROCURE**.
+
+### F1 Document intake (folder drop)
+
 | # | Story | Est | Status |
 |---|---|---|---|
 | 1.1 | Poll `/Customers/<Customer>/[<Site>/]Inbox` over WebDAV; move to `Archive/<type>/<yyyy>` or `Review` | 3 | ✅ |
-| 1.2 | Classify type (bank statement, offer, contract, invoice, advance, receipt, nameplate, installation picture, guarantee, …) and industry (electricity, gas, water, telecom, insurance, maintenance, …) | 3 | ✅ |
+| 1.2 | Classify type and industry | 3 | ✅ |
 | 1.3 | Extract contract/offer: period, T&Cs, price formula components, volumes, hedges, parties, offered date, notice, renewal | 5 | ✅ |
-| 1.4 | Extract invoice (period, lines, VAT, totals, advances), advance (period, amount), receipt (items, prices), nameplate (brand, serial, ratings), bank statement (transactions) | 3 | ✅ |
-| 1.5 | Site matching by EAN → site folder → address/name hint → single site | 2 | ✅ |
-| 1.6 | Idempotency on content hash; low-confidence → Review + admin notification | 1 | ✅ |
+| 1.4 | Extract invoice, advance, receipt, nameplate, bank statement | 3 | ✅ |
+| 1.5 | Site matching by EAN (EMS Grid asset) → site folder → address/name → single site | 2 | ✅ |
+| 1.6 | Idempotency on content hash; low confidence → Review + admin notification | 1 | ✅ |
 | 1.7 | Manual upload (drag & drop) through the same pipeline | 1 | ✅ |
-| 1.8 | Reviewer correction screen (re-type, re-assign site) | 3 | 🟡 API only (`PATCH /api/documents/:id`) |
-| 1.9 | E-mail intake (forward to an inbox) | 3 | ⬜ |
-| 1.10 | Eval set of real (anonymised) documents to measure extraction accuracy per type | 5 | ⬜ |
+| 1.8 | **Ollama and/or Claude** router with escalation policy and per-document provider log | 3 | ✅ |
+| 1.9 | Reviewer correction screen (re-type, re-assign site) | 3 | 🟡 API only |
+| 1.10 | Extraction eval set + scoring script | 3 | ⬜ (6h block 4) |
+| 1.11 | Local vision model for photos/scans | 2 | ⬜ (decision in 6h block 4) |
+| 1.12 | E-mail intake | 3 | ⬜ |
 
-## F2 Automatic contract registration
-| 2.1 | Contract/offer records with full terms; supplier register auto-filled | 2 | ✅ |
-| 2.2 | Accept offer → becomes contract (status flow offered → accepted → active → ended) | 2 | 🟡 status PATCH; no one-click "accept" yet |
-| 2.3 | Push accepted electricity/gas contracts into EMS `SiteEnergyContracts` so the optimiser prices with them | 5 | ⬜ (needs a write path on the bridge) |
+### F2 Automatic contract registration
 
-## F3 Supplier & tariff comparison
-| 3.1 | Price every offer on the site's measured volume and current indices from EMS | 3 | ✅ |
-| 3.2 | Ranking on weighted price / risk / service; best & worst with reasons; spread | 2 | ✅ |
-| 3.3 | "Through time" (by offered date) and "same period" views | 2 | ✅ |
-| 3.4 | Tender pack: request offers from suppliers for a site (reuse EMS works-tender flow) | 5 | ⬜ |
+| # | Story | Est | Status |
+|---|---|---|---|
+| 2.1 | Contract/offer records with full terms; supplier register | 2 | ✅ |
+| 2.2 | One-click "accept offer" → contract | 2 | 🟡 status PATCH only |
+| 2.3 | Write accepted contracts into EMS `SiteEnergyContracts` | 5 | ⬜ needs a write grant — decide whether the link may write there |
 
-## F4 Contract risk scoring
-| 4.1 | Factor-based score (indexed exposure × volatility, take-or-pay, tolerance, renewal trap, termination fee, unilateral change, lock-in, missing terms) with reasons | 3 | ✅ |
-| 4.2 | Volume mismatch vs measured usage (uses EMS profile) | 1 | ✅ |
-| 4.3 | Counterparty risk (supplier credit / news via EMS feeds) | 5 | ⬜ |
+### F3 Supplier & tariff comparison
 
-## F5 Obligations & deadline monitoring
-| 5.1 | Derive notice deadline, contract end, tender window, price-fix windows, offer expiry, warranty end | 2 | ✅ |
-| 5.2 | Reminders at 120/90/60/30/14/7/1 days and overdue, de-duplicated | 2 | ✅ |
+| # | Story | Est | Status |
+|---|---|---|---|
+| 3.1 | Price every offer on the site's EMS volume and current indices | 3 | ✅ |
+| 3.2 | Weighted price / risk / service ranking; best & worst with reasons; spread | 2 | ✅ |
+| 3.3 | Through-time and same-period views | 2 | ✅ |
+| 3.4 | Request-for-offer pack to suppliers | 5 | ⬜ |
+
+### F4 Contract risk scoring
+
+| # | Story | Est | Status |
+|---|---|---|---|
+| 4.1 | Factor-based score with reasons | 3 | ✅ |
+| 4.2 | Volume mismatch vs measured usage | 1 | ✅ |
+| 4.3 | Counterparty risk | 5 | ⬜ |
+
+### F5 Obligations & deadlines
+
+| # | Story | Est | Status |
+|---|---|---|---|
+| 5.1 | Derive notice, end, tender window, price-fix windows, offer expiry, warranty | 2 | ✅ |
+| 5.2 | Reminders 120/90/60/30/14/7/1 days + overdue, de-duplicated | 2 | ✅ |
 | 5.3 | Renewal timeframe screen | 1 | ✅ |
-| 5.4 | Calendar feed (ICS) per user | 2 | ⬜ |
+| 5.4 | ICS calendar feed | 2 | ⬜ |
 
-## F6 Invoice verification
-| 6.1 | Line-level check: billed volume vs EMS-measured, unit price vs contract formula with period indices, arithmetic, VAT rate, totals | 3 | ✅ |
-| 6.2 | Overlapping periods (double billing), advances deducted vs paid | 2 | ✅ |
-| 6.3 | Dispute register feeding supplier scorecards | 1 | ✅ |
-| 6.4 | Network & tax lines vs regulated tariffs (EMS distribution tariff catalogue) | 5 | ⬜ |
-| 6.5 | Gas volume from EMS (bridge returns `gasMWh: null` today) | 3 | ⬜ |
+### F6 Invoice verification
 
-## F7 Budget
-| 7.1 | Monthly per utility: budget (manual/simulation) vs advance vs actual (EMS → invoice fallback) vs hedged | 3 | ✅ |
-| 7.2 | Variance explained: weather (degree days), usage, market (open position), hedge | 3 | 🟡 maths ✅; degree days not yet fed (bridge returns `[]`) |
-| 7.3 | Degree days from site lat/lng (Open-Meteo archive) with Belgian normals | 3 | ⬜ |
-| 7.4 | Budget import from an EMS simulation | 3 | ⬜ |
-| 7.5 | PSD2 bank feed (actual payments) | 8 | ⬜ (no PSD2 in EMS; bank statements via documents work today) |
-| 7.6 | Suggested advance revision | 1 | 🟡 function exists, not on screen |
+| # | Story | Est | Status |
+|---|---|---|---|
+| 6.1 | Volume vs EMS, unit price vs formula, arithmetic, VAT, totals | 3 | ✅ |
+| 6.2 | Overlapping periods, advances deducted vs paid | 2 | ✅ |
+| 6.3 | Dispute register → supplier scorecards | 1 | ✅ |
+| 6.4 | Network & tax lines vs regulated tariffs | 5 | ⬜ |
+| 6.5 | Gas volume from EMS | 3 | ⬜ |
 
-## F8 Supplier performance
-| 8.1 | Scorecard: invoice accuracy, over-billing, timeliness, disputes, competitiveness, response time | 2 | ✅ |
+### F7 Budget
 
-## F9 Procurement recommendations
-| 9.1 | Volume after planned investments; structure (dynamic vs fixed vs split) from flexibility & volatility; timing from forward trend & curve shape; renewal urgency; best offer | 3 | ✅ |
-| 9.2 | Planned investments from accepted EMS simulation scenarios (bridge returns `[]` today) | 3 | ⬜ |
-| 9.3 | Weekly digest to procurement | 1 | ✅ |
+| # | Story | Est | Status |
+|---|---|---|---|
+| 7.1 | Monthly budget vs advance vs actual (EMS → invoice fallback) vs hedged | 3 | ✅ |
+| 7.2 | Variance split weather / usage / market / hedge | 3 | 🟡 maths ✅, degree days not fed |
+| 7.3 | Degree days from site lat/lng | 3 | ⬜ (6h block 6) |
+| 7.4 | Budget from an EMS simulation | 3 | ⬜ |
+| 7.5 | PSD2 bank feed | 8 | ⬜ bank statements as documents work today |
+| 7.6 | Advance revision suggestion on screen | 1 | 🟡 function only |
+| 7.7 | Optional export of actuals/advances to Actual Budget (`@actual-app/api`) | 2 | ⬜ only if a customer asks — see ARCHITECTURE §3 |
 
-## F10 Notifications
-| 10.1 | Routing doc type / event → roles; per-user channels (mail, in-app centre, EMS bell), doc-type and customer filters | 2 | ✅ |
-| 10.2 | EMS bell via bridge `POST /notifications` | 1 | ✅ |
+### F8–F11 Suppliers, advice, notifications, MCP
 
-## F11 MCP
-| 11.1 | 13 tools: sites, document search/extraction, contracts, compare offers, budget, verify invoice, discrepancies, deadlines, supplier scorecards, recommendation, assets | 3 | ✅ |
-| 11.2 | Per-user MCP tokens (today one service token) | 2 | ⬜ |
+| # | Story | Est | Status |
+|---|---|---|---|
+| 8.1 | Supplier scorecard | 2 | ✅ |
+| 9.1 | Procurement advice: volume after investments, structure, timing, renewal urgency, best offer | 3 | ✅ |
+| 9.2 | Planned investments from EMS simulation scenarios | 3 | ⬜ |
+| 9.3 | Weekly digest | 1 | ✅ |
+| 10.1 | Role routing + per-user channels (mail, in-app, EMS bell) | 2 | ✅ |
+| 11.1 | MCP: 13 tools | 3 | ✅ |
+| 11.2 | Per-user MCP tokens | 2 | ⬜ |
 
-## F12 Platform & deployment
-| 12.1 | Docker image (web/worker/mcp roles), compose project on `ems_default`, own MariaDB | 2 | ✅ |
-| 12.2 | `qnap-deploy.sh` → `qnap-install.sh`: discovers EMS, generates secrets, provisions Nextcloud user/app password/folders/share, mints EMS token, builds, starts, registers edge route, health-checks | 3 | ✅ (not yet run against the NAS) |
-| 12.3 | EMS bridge (`feat/contracts-bridge`): router, scopes, tenant filter, webhook catalogue rows, `notification:write`, edge host | 3 | ✅ branch, not merged |
-| 12.4 | CI: tests + ghcr image | 1 | ✅ (activates once pushed to GitHub) |
-| 12.5 | Backups of contracts-db + /data/docs into the EMS backup job | 2 | ⬜ |
-| 12.6 | SSO with EMS accounts (OIDC) instead of local users | 5 | ⬜ |
+### F12 Platform & deployment
+
+| # | Story | Est | Status |
+|---|---|---|---|
+| 12.1 | Image (web/worker/mcp), own compose project on `ems_default`, own MariaDB | 2 | ✅ |
+| 12.2 | Stand-alone EMS link: `contracts_ro` + pinned schema contract + boot/sync check | 3 | ✅ tested against an EMS-shaped DB |
+| 12.3 | `qnap-deploy.sh` / `qnap-install.sh` | 3 | ✅ not yet run on the NAS |
+| 12.4 | CI: tests + ghcr image | 1 | ✅ activates on push |
+| 12.5 | CI job: verify `src/ems/schema.js` against the latest EMS `main` models | 2 | ⬜ |
+| 12.6 | Backups | 2 | ⬜ (6h block 7) |
+| 12.7 | SSO with EMS accounts | 5 | ⬜ |

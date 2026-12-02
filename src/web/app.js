@@ -14,6 +14,7 @@ import { mimeFor } from '../ingest/nextcloud.js';
 import { ROLES } from '../notify/index.js';
 import { status as jobStatus, pollNextcloud, syncSites } from '../jobs/worker.js';
 import { config } from '../config.js';
+import { emsStatus } from '../ems/client.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -29,7 +30,8 @@ export function createApp() {
   r.get('/health', wrap(async (_req, res) => {
     let db = 'ok';
     try { await sequelize.authenticate(); } catch (e) { db = e.message; }
-    res.status(db === 'ok' ? 200 : 503).json({ ok: db === 'ok', db, jobs: jobStatus });
+    // EMS link is reported, not required: the service works unlinked (results "unverified").
+    res.status(db === 'ok' ? 200 : 503).json({ ok: db === 'ok', db, ems: emsStatus(), llm: config.llm.provider, jobs: jobStatus });
   }));
 
   r.use(express.json({ limit: '2mb' }));

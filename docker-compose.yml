@@ -15,7 +15,9 @@ x-app: &app
   image: ${CONTRACTS_IMAGE:-ghcr.io/eli2604/ems-contracts}:${CONTRACTS_IMAGE_TAG:-latest}
   logging: *logs
   restart: unless-stopped
-  env_file: [.env]            # written by scripts/qnap-deploy.sh; see .env.example
+  env_file:                   # written by scripts/qnap-install.sh; see .env.example
+    - path: .env
+      required: false
   environment:
     CONTRACTS_DB_HOST: contracts-db
     CONTRACTS_DATA_DIR: /data

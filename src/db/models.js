@@ -60,7 +60,8 @@ export const Document = sequelize.define('Document', {
   documentDate: DATEONLY,
   extraction: JSONT,
   error: TEXT,
-  model: STRING(60),
+  model: STRING(80),
+  extractionLog: JSONT, // provider attempts: [{model, ok, confidence, escalatedBecause, error}]
   reviewedBy: STRING(120),
 }, { indexes: [{ name: 'doc_type_ind_idx', fields: ['docType', 'industry'] }] });
 
@@ -166,6 +167,29 @@ Notification.belongsTo(AppUser); AppUser.hasMany(Notification);
 Asset.belongsTo(Contract, { as: 'guarantee' });
 
 /**
+ * Additive migration: sync() creates missing TABLES but never a new column on an
+ * existing one, so an upgrade that adds a field would fail every query on that
+ * table ("Unknown column"). Add each model attribute the table lacks. Never
+ * drops, renames or retypes — anything destructive is a deliberate migration.
+ */
+export async function addMissingColumns() {
+  const qi = sequelize.getQueryInterface();
+  const added = [];
+  for (const model of Object.values(sequelize.models)) {
+    const table = model.getTableName();
+    const existing = await qi.describeTable(table);
+    for (const [name, attr] of Object.entries(model.getAttributes())) {
+      const field = attr.field || name;
+      if (existing[field]) continue;
+      await qi.addColumn(table, field, { type: attr.type, allowNull: attr.allowNull !== false || attr.defaultValue !== undefined, defaultValue: attr.defaultValue });
+      added.push(`${table}.${field}`);
+    }
+  }
+  if (added.length) console.log(`[db] added columns: ${added.join(', ')}`);
+  return added;
+}
+
+/**
  * Only ONE role owns the schema (web): three containers running sync() at the
  * same instant race on CREATE INDEX and one of them dies on "Duplicate key".
  * The others wait until the last table the sync creates exists.
@@ -174,7 +198,10 @@ export async function initDb({ owner = true, retries = 20 } = {}) {
   for (let i = 1; ; i++) {
     try {
       await sequelize.authenticate();
-      if (owner) await sequelize.sync({ alter: process.env.CONTRACTS_DB_ALTER === '1' });
+      if (owner) {
+        await sequelize.sync();
+        await addMissingColumns();
+      }
       else {
         const tables = (await sequelize.getQueryInterface().showAllTables()).map((t) => (typeof t === 'string' ? t : t.tableName));
         if (!tables.includes('Notifications')) throw new Error('schema not created yet (web owns it)');

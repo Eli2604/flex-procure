@@ -1,40 +1,57 @@
 # ems-contracts
 
-Contract & procurement intelligence for the FleX EMS: drop documents into a customer's
-Nextcloud folder and they are classified, extracted, registered, risk-scored, checked
-against EMS measurements and the market, and routed to the right people — with offer
-comparison, budget tracking, invoice verification, renewal monitoring, supplier
-scorecards and procurement advice, all also available over MCP.
+Contract & procurement intelligence for the **FleX EMS**
+([Eli2604/EMS-project](https://github.com/Eli2604/EMS-project)) — a stand-alone service
+that runs beside it on the same NAS. Drop documents into a customer's Nextcloud folder
+and they are classified, extracted, registered, risk-scored, checked against EMS
+measurements and the market, and routed to the right people: offer comparison, budget
+tracking, invoice verification, renewal monitoring, supplier scorecards and procurement
+advice — all also available over MCP.
 
-- Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- Features & stories: [docs/PLAN.md](docs/PLAN.md)
-- EMS side: branch `feat/contracts-bridge` in the EMS repo (`/api/contracts-bridge/v1`)
+```mermaid
+flowchart LR
+  drop["Customer folder<br/>(Nextcloud Inbox)"] --> worker["contracts-worker"]
+  worker -- "local first" --> ollama["Ollama<br/>(EMS container)"]
+  worker -. "contracts · offers · invoices ·<br/>scans · low confidence" .-> claude["Claude API"]
+  worker --> db[("contracts-db")]
+  worker & web -- "contracts_ro<br/>(read-only + notifications)" --> ems[("EMS database")]
+  web["UI + API :3150"] --> db
+  mcp["MCP :3151"] --> db
+  web --> people["Procurement · Commercial ·<br/>Finance · Technical"]
+  ems --> bell["EMS bell"]
+```
 
-## Run
+- **Architecture, decisions, why not Actual Budget:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- **Plan (next 6 h + backlog):** [docs/PLAN.md](docs/PLAN.md)
+- **Deploy (GitHub, QNAP, EMS link, Ollama):** [docs/DEPLOY.md](docs/DEPLOY.md)
+
+## Link to the EMS
+
+No EMS code changes. The link is the EMS Docker network plus a least-privilege database
+user (`contracts_ro`) whose grants are generated from [src/ems/schema.js](src/ems/schema.js)
+— the pinned list of every EMS table and column this service reads, verified against
+EMS `main` @ `ebf7248c` and re-checked at boot and on every site sync.
+
+## Reading documents: Ollama and/or Claude
+
+`CONTRACTS_LLM_PROVIDER=auto` (default) reads locally with the EMS Ollama and escalates
+to Claude for contracts, offers, invoices, scans, schema failures and low confidence.
+`ollama` keeps every document on the NAS; `claude` skips the local model.
+
+## Run locally
 
 ```bash
 npm install
-npm test                 # domain unit tests
-npm run check            # every module imports, MCP + app build
+npm test                 # unit tests (domain, LLM routing, EMS aggregation, grants)
+npm run check            # every module imports; MCP + app build
 
-# full stack locally (no EMS needed)
-cp .env.example .env.local   # fill the change-me values
-docker compose -f docker-compose.yml -f docker-compose.local.yml --env-file .env.local -p ems-contracts-local up -d --build
-# end-to-end pipeline against the real DB (canned extractions, no API key needed)
-docker compose -f docker-compose.yml -f docker-compose.local.yml --env-file .env.local -p ems-contracts-local \
-  run --rm --no-deps -v "$PWD/test:/app/test" contracts node test/e2e-pipeline.mjs
+cp .env.example .env     # fill the change-me values (or copy .env.local)
+docker compose -f docker-compose.yml -f docker-compose.local.yml --env-file .env -p ems-contracts-local up -d --build
 ```
 
-## Deploy to the QNAP
-
-```bash
-QNAP_HOST=admin@<nas-ip> bash scripts/qnap-deploy.sh
-```
-
-Ships the committed tree, then `scripts/qnap-install.sh` on the NAS discovers the EMS
-stack and defines the setup: secrets, Nextcloud user + app password + `/Customers`
-shared with group `contracts`, an EMS service token, image build, `docker compose up`,
-edge route, health check. Re-run to upgrade; existing `.env` values are kept.
+Integration tests against the running stack: `test/e2e-pipeline.mjs` (ingest → records →
+checks → notifications) and `test/e2e-ems-adapter.mjs` (EMS link as `contracts_ro`
+against `test/fixtures/ems-fixture.sql`).
 
 ## MCP
 
