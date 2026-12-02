@@ -1,0 +1,39 @@
+# Optional: give FleX Procure its own address on the office network and announce it as
+# procure.local, so it opens as https://procure.local (standard port, no IP) — the same
+# experience as the EMS, without touching the EMS edge or its certificate.
+#
+# Enable in .env:  COMPOSE_FILE=docker-compose.yml:docker-compose.lan.yml
+#                  LAN_NETWORK=<Container Station DHCP network (qnet driver)>
+# The router hands out the address; the mDNS name follows it if it changes.
+# With this macvlan-style network the NAS itself cannot reach that address (laptops and
+# phones can); the NAS port 3150 keeps working as before.
+services:
+  procure:
+    networks:
+      default: {}
+      ems: {}
+      lan: {}
+    environment:
+      PROCURE_ROLE: web
+      PROCURE_DB_HOST: procure-db
+      PROCURE_DATA_DIR: /data
+      PROCURE_STANDARD_PORTS: "1"   # HTTPS on 443, 80 redirects (needs scripts/issue-cert.sh)
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"   # the app runs as the unprivileged node user
+
+  procure-mdns:
+    build: ./deploy/mdns
+    image: procure-mdns:local
+    restart: unless-stopped
+    network_mode: service:procure
+    environment:
+      MDNS_NAME: ${MDNS_NAME:-procure}
+    depends_on: [procure]
+    mem_limit: 32m
+    cpus: 0.1
+    logging: { driver: json-file, options: { max-size: "1m", max-file: "2" } }
+
+networks:
+  lan:
+    external: true
+    name: ${LAN_NETWORK:?set LAN_NETWORK in .env to the Container Station DHCP network}

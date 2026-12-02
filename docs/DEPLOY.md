@@ -105,3 +105,22 @@ bash scripts/admin-password.sh PROCURE_API_TOKEN  # the MCP / Open WebUI tool to
 
 PowerShell: `powershell -ExecutionPolicy Bypass -File scripts/admin-password.ps1`
 (if your execution policy blocks unsigned local scripts).
+
+## 8. Opening it by name: https://procure.local
+
+Same experience as the EMS, without touching the EMS edge or its certificate:
+
+1. In Container Station, note the name of the DHCP network (qnet driver) the EMS
+   announcer uses. In `/share/Container/flex-procure/.env` add
+   `COMPOSE_FILE=docker-compose.yml:docker-compose.lan.yml` and `LAN_NETWORK=<that name>`.
+   The web container gets its own address from the router and `procure-mdns` announces
+   it as `procure.local` (`MDNS_NAME` to change).
+2. Issue its own certificate from the step-ca already on the NAS (the root your devices
+   already trust for the EMS): `sh scripts/issue-cert.sh <step-ca container> procure.local`.
+   Renew every 90 days (same command). The app then serves HTTPS on 443 and redirects 80.
+3. `docker compose up -d`.
+
+Without a certificate the app stays plain HTTP on the NAS port (3150). Note: `.local`
+names rely on mDNS; a client on a network segment that doesn't pass mDNS (some Wi-Fi
+setups) won't resolve it — there, a DNS record on the router for `procure.local` → the
+container's address does the same job.

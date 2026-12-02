@@ -31,7 +31,7 @@ function unsign(s) {
 
 export function setSession(res, userId) {
   const exp = Date.now() + 12 * 3600e3;
-  res.cookie(COOKIE, sign(`${userId}:${exp}`), { httpOnly: true, sameSite: 'lax', secure: config.publicUrl.startsWith('https'), maxAge: 12 * 3600e3, path: '/' });
+  res.cookie(COOKIE, sign(`${userId}:${exp}`), { httpOnly: true, sameSite: 'lax', secure: Boolean(res.req?.secure), maxAge: 12 * 3600e3, path: '/' });
 }
 export const clearSession = (res) => res.clearCookie(COOKIE, { path: '/' });
 

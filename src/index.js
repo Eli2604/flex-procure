@@ -31,7 +31,7 @@ console.log(`[ems] ${ems.ok ? 'linked' : 'not linked'} — ${ems.reason}`);
 const role = config.role;
 if (role === 'web' || role === 'all') {
   const { createApp } = await import('./web/app.js');
-  createApp().listen(config.port, () => console.log(`[web] listening on :${config.port}${config.basePath}`));
+  (await import('./web/listen.js')).listenAll(createApp());
 }
 if (role === 'worker' || role === 'all') (await import('./jobs/worker.js')).startWorker();
 if (role === 'mcp' || role === 'all') (await import('./mcp/server.js')).startMcp();
