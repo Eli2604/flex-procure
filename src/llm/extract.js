@@ -37,6 +37,7 @@ export async function extractDocument(buf, mime, hints = {}, deps = {}) {
   const attempts = [];
 
   if (provider === 'claude') {
+    if (!hasClaude) throw Object.assign(new ExtractionError('No reader available: Claude is selected but ANTHROPIC_API_KEY is not set', 'no_reader'), { attempts: [] });
     const r = await remote(buf, mime, hints);
     return { ...r, attempts: [{ model: r.model, ok: true }] };
   }

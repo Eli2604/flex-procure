@@ -16,6 +16,7 @@ import { scoreContractRisk } from '../domain/risk.js';
 import { deriveObligations } from '../domain/obligations.js';
 import { notify } from '../notify/index.js';
 import { verifyInvoiceRecord } from '../services/verification.js';
+import { toReadable } from './convert.js';
 
 const REVIEW_CONFIDENCE = 0.6;
 
@@ -46,9 +47,12 @@ export async function ingest(buf, meta, { extractor = extractDocument } = {}) {
 
   let x;
   try {
-    const r = await extractor(buf, meta.mime, { fileName: meta.fileName, customerName: customer?.name, folderPath: meta.sourcePath });
+    // Word → text (tables kept as rows); PDFs and images pass through unchanged.
+    const input = await toReadable(buf, meta.mime, meta.fileName);
+    const r = await extractor(input.buf, input.mime, { fileName: meta.fileName, customerName: customer?.name, folderPath: meta.sourcePath });
     x = r.extraction;
-    await doc.update({ model: r.model, extractionLog: r.attempts || null });
+    if (input.notes?.length) x.warnings = [...x.warnings, ...input.notes];
+    await doc.update({ model: input.converted ? `${r.model} (from ${input.converted})` : r.model, extractionLog: r.attempts || null });
   } catch (e) {
     await doc.update({ status: 'failed', error: e.message, extractionLog: e.attempts || null });
     await notify({ kind: 'review_needed', severity: 'warning', title: `Could not read ${meta.fileName}`, body: e.message, href: `/documents/${doc.id}`, customerId: customer?.id, dedupeKey: `fail:${doc.id}` });
@@ -63,6 +67,11 @@ export async function ingest(buf, meta, { extractor = extractDocument } = {}) {
   });
 
   const record = await persistTyped(doc, x, site);
+  if (record?.duplicateOf) {
+    const d = record.duplicateOf;
+    await doc.update({ extraction: { ...x, warnings: [...x.warnings, `Same terms as ${d.kind} #${d.id} from ${d.supplierName}; filed as a copy, not a new ${d.kind}.`] } });
+    return { document: doc, outcome: 'duplicate', record: d };
+  }
   await announce(doc, x, record, customer, site, needsReview);
   return { document: doc, outcome: needsReview ? 'review' : 'extracted', record };
 }
@@ -97,6 +106,11 @@ async function persistTyped(doc, x, site) {
       const t = x.contract;
       if (!t) return null;
       const supplier = await supplierFor(t.supplier || x.parties.find((p) => p.role === 'supplier')?.name);
+      // Same terms in a different file (the e-mailed PDF and a scan of it) is the
+      // same offer: match on content, not bytes, so it is not compared against itself.
+      const twins = await Contract.findAll({ where: { kind: x.docType, SiteId: site?.id ?? null, supplierName: supplier?.name ?? null } });
+      const twin = twins.find((c) => termsFingerprint(c.terms || {}) === termsFingerprint(t));
+      if (twin) return { duplicateOf: twin };
       const risk = scoreContractRisk({ ...t, supplier: supplier?.name });
       const c = await Contract.create({
         ...base, kind: x.docType, status: x.docType === 'offer' ? 'offered' : 'active', utility: t.utility || x.industry,
@@ -170,3 +184,12 @@ const labels = {
   contract: 'New contract', offer: 'New offer', invoice: 'New invoice', credit_note: 'Credit note', advance_payment: 'Advance payment',
   bank_statement: 'Bank statement', receipt: 'Purchase document', asset_nameplate: 'Asset nameplate', installation_picture: 'Installation picture', asset_guarantee: 'Guarantee',
 };
+
+/** What makes two offers/contracts "the same": reference, dates, parties' volume and every price component. */
+export function termsFingerprint(t) {
+  const n = (v) => (v == null || v === '' ? null : v);
+  return JSON.stringify([
+    n(t.reference), n(t.offeredAt), n(t.validUntil), n(t.startDate), n(t.endDate), n(t.contractedVolumeMWh),
+    (t.priceComponents || []).map((c) => [n(c.name)?.toLowerCase?.() ?? null, c.kind, c.unit, n(c.unitPrice), n(c.index), n(c.coefficient), n(c.adder), n(c.volumeShare)]),
+  ]);
+}

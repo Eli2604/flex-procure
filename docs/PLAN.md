@@ -39,6 +39,8 @@ Proposed Shortcut epic: **EMS-PROCURE**.
 | 1.10 | Extraction eval set + scoring script | 3 | ⬜ (6h block 4) |
 | 1.11 | Local vision model for photos/scans | 2 | ⬜ (decision in 6h block 4) |
 | 1.12 | E-mail intake | 3 | ⬜ |
+| 1.13 | Word `.docx` intake (text + tables as rows); `.doc` refused with guidance | 2 | ✅ |
+| 1.14 | Same terms in another file = copy, not a second offer; re-issued offer supersedes the earlier one in the ranking | 2 | ✅ |
 
 ### F2 Automatic contract registration
 

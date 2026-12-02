@@ -72,9 +72,22 @@ assert.ok(ren.some((r) => r.supplier === `Gamma Stroom ${tag}`));
 const retryBuf = Buffer.from(`retry ${run}`);
 const down = async () => { const e = new Error('Ollama unreachable'); e.code = 'unavailable'; throw e; };
 assert.equal((await ingest(retryBuf, { fileName: 'r.pdf', mime: 'application/pdf', customerId: cust.id }, { extractor: down })).outcome, 'failed');
-const again = await ingest(retryBuf, { fileName: 'r.pdf', mime: 'application/pdf', customerId: cust.id }, { extractor: fake(docs[0]) });
+const receiptX = { docType: 'receipt', industry: 'other', confidence: 0.9, title: 'Brico receipt', summary: 'R', documentDate: '2026-11-21',
+  receipt: { vendor: 'Brico', purchasedAt: '2026-11-21', items: [], totalInclVat: 91.98, vatAmount: 15.96 } };
+const again = await ingest(retryBuf, { fileName: 'r.pdf', mime: 'application/pdf', customerId: cust.id }, { extractor: fake(receiptX) });
 assert.equal(again.outcome, 'extracted', 'failed document is retried');
-assert.equal((await ingest(retryBuf, { fileName: 'r.pdf', mime: 'application/pdf' }, { extractor: fake(docs[0]) })).outcome, 'duplicate');
+assert.equal((await ingest(retryBuf, { fileName: 'r.pdf', mime: 'application/pdf' }, { extractor: fake(receiptX) })).outcome, 'duplicate');
+
+// The same offer in a DIFFERENT file (e-mailed PDF + a scan) is a copy, not a second offer.
+const offersBefore = await Contract.count({ where: { kind: 'offer', SiteId: site.id } });
+const copy = await ingest(Buffer.from(`scan of offer A ${run}`), { fileName: 'Offer A scan.pdf', mime: 'application/pdf', customerId: cust.id }, { extractor: fake(docs[0]) });
+assert.equal(copy.outcome, 'duplicate');
+assert.equal(await Contract.count({ where: { kind: 'offer', SiteId: site.id } }), offersBefore, 'no second offer');
+assert.match(copy.document.extraction.warnings.at(-1), /filed as a copy/);
+// …but a re-issued offer with a different price IS a new offer.
+const reissued = { ...docs[0], documentDate: '2026-11-15', contract: terms('Alpha Energie', 89, { offeredAt: '2026-11-15' }) };
+assert.equal((await ingest(Buffer.from(`offer A v2 ${run}`), { fileName: 'Offer A v2.pdf', mime: 'application/pdf', customerId: cust.id }, { extractor: fake(reissued) })).outcome, 'extracted');
+assert.equal(await Contract.count({ where: { kind: 'offer', SiteId: site.id } }), offersBefore + 1);
 
 console.log(`ok: ${await Document.count()} documents, ${notes} notifications, ${rec.recommendations.length} recommendations`);
 process.exit(0);

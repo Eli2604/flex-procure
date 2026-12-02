@@ -138,3 +138,16 @@ test('notification routing honours roles, doc-type filters and customer scope', 
   assert.deepEqual(ids, [1, 4]);
   assert.equal(resolveRecipients(users, { kind: 'offer' }).find((r) => r.user.id === 4).channels.email, false);
 });
+
+test('offers: a re-issued offer supersedes the earlier one from the same supplier', async () => {
+  const { latestPerSupplier } = await import('../src/domain/offers.js');
+  const p = { startDate: '2027-01-01', endDate: '2027-12-31' };
+  const { current, superseded } = latestPerSupplier([
+    { id: 1, supplier: 'Alpha', offeredAt: '2026-10-01', ...p },
+    { id: 2, supplier: 'Beta', offeredAt: '2026-10-05', ...p },
+    { id: 3, supplier: 'alpha', offeredAt: '2026-11-15', ...p }, // re-issue, case differs
+    { id: 4, supplier: 'Alpha', offeredAt: '2026-11-20', startDate: '2029-01-01', endDate: '2029-12-31' }, // other period: separate
+  ]);
+  assert.deepEqual(current.map((o) => o.id).sort(), [2, 3, 4]);
+  assert.deepEqual(superseded.map((o) => [o.id, o.supersededBy]), [[1, 3]]);
+});

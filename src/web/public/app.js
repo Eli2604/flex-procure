@@ -17,9 +17,9 @@ const qs = () => new URLSearchParams(location.hash.split('?')[1] || '');
 const setQs = (p) => { location.hash = `${location.hash.split('?')[0]}?${new URLSearchParams(Object.entries(p).filter(([, v]) => v !== '' && v != null))}`; };
 
 let sites = [];
-async function siteSelect(selected) {
+async function siteSelect(selected, { all = true } = {}) {
   if (!sites.length) sites = await api('sites');
-  return `<label>Site<select name="site"><option value="">All</option>${sites.map((s) => `<option value="${s.id}" ${String(s.id) === String(selected) ? 'selected' : ''}>${esc(s.Customer?.name ? `${s.Customer.name} / ` : '')}${esc(s.name)}</option>`).join('')}</select></label>`;
+  return `<label>Site<select name="site">${all ? `<option value="">All</option>` : ``}${sites.map((s) => `<option value="${s.id}" ${String(s.id) === String(selected) ? 'selected' : ''}>${esc(s.Customer?.name ? `${s.Customer.name} / ` : '')}${esc(s.name)}</option>`).join('')}</select></label>`;
 }
 const utilSelect = (u = 'electricity') => `<label>Utility<select name="utility">${['electricity', 'gas', 'water', 'heat', 'telecom', 'insurance', 'maintenance'].map((x) => `<option ${x === u ? 'selected' : ''}>${x}</option>`).join('')}</select></label>`;
 function bindFilters(extra = {}) {
@@ -47,7 +47,7 @@ const routes = {
       <div class="drop" id="drop" role="button" tabindex="0" aria-label="Add documents: drop files here or press Enter to browse">
         <svg class="drop-icon" aria-hidden="true"><use href="#i-upload"/></svg>
         <div class="drop-text"><b class="drop-title">Drop documents here</b> <span class="muted">or click to browse</span>
-          <div class="muted small">Contracts, offers, invoices, receipts, nameplate photos — PDF, JPG, PNG, TXT. Also works by saving into the customer's <b>Inbox</b> folder in Nextcloud.</div></div>
+          <div class="muted small">Contracts, offers, invoices, receipts, nameplate photos — PDF, Word (.docx), JPG, PNG, TXT. Also works by saving into the customer's <b>Inbox</b> folder in Nextcloud.</div></div>
         <input type="file" id="file" multiple accept="${ACCEPT}" hidden>
       </div>
       <ul class="uploads" id="uploads"></ul>
@@ -77,7 +77,7 @@ const routes = {
           const j = await r.json();
           if (!r.ok) throw new Error(j.error || r.statusText);
           const [label, cls] = OUTCOME[j.outcome] || [j.outcome, 'info'];
-          state.innerHTML = `${pill(label, cls)} ${j.docType ? `<a href="#/document?id=${j.id}">${esc(KIND_LABEL[j.docType] || j.docType)}</a>` : ''}`;
+          state.innerHTML = `${pill(label, cls)} ${j.docType ? `<a href="#/document?id=${j.id}">${esc(KIND_LABEL[j.docType] || j.docType)}</a>` : ''}${j.error ? ` <span class="muted" title="${esc(j.error)}">${esc(j.error.length > 70 ? `${j.error.slice(0, 70)}…` : j.error)}</span>` : ''}`;
         } catch (e) {
           state.innerHTML = `${pill('Upload failed', 'failed')} <span class="muted">${esc(e.message)}</span>`;
         }
@@ -107,21 +107,29 @@ const routes = {
 
   offers: async () => {
     const p = qs();
+    // A comparison is per site: offers are priced on THAT site's volume.
+    if (!p.get('site')) {
+      const withOffers = await api('contracts?kind=offer');
+      const first = withOffers.find((c) => c.SiteId)?.SiteId ?? (await api('sites'))[0]?.id;
+      if (first) return setQs({ site: first, utility: p.get('utility') || 'electricity' });
+    }
     const r = await api(`offers/compare?${p}`);
     view.innerHTML = `<h1>Offer comparison</h1>
-      <form class="filters">${await siteSelect(p.get('site'))}${utilSelect(p.get('utility') || 'electricity')}
+      <form class="filters">${await siteSelect(p.get('site'), { all: false })}${utilSelect(p.get('utility') || 'electricity')}
         <label>Period from<input type="date" name="from" value="${esc(p.get('from') || '')}"></label><label>to<input type="date" name="to" value="${esc(p.get('to') || '')}"></label>
         <label>Weight price<input type="number" step="0.05" name="wPrice" value="${p.get('wPrice') || r.weights.price.toFixed(2)}" style="width:80px"></label>
         <label>risk<input type="number" step="0.05" name="wRisk" value="${p.get('wRisk') || r.weights.risk.toFixed(2)}" style="width:80px"></label>
-        <label>service<input type="number" step="0.05" name="wService" value="${p.get('wService') || r.weights.service.toFixed(2)}" style="width:80px"></label></form>
+        <label>service<input type="number" step="0.05" name="wService" value="${p.get('wService') || r.weights.service.toFixed(2)}" style="width:80px"></label>
+        <label class="check inline"><input type="checkbox" name="superseded" value="1" ${p.get('superseded') === '1' ? 'checked' : ''}><span>Show superseded versions</span></label></form>
       <p class="muted">Priced on ${num(r.assumptions.volumeMWhPerYear, 0)} MWh/yr and indices ${esc(Object.entries(r.assumptions.indices || {}).map(([k, v]) => `${k} ${num(v)}`).join(', ') || '(EMS market data unavailable)')}.</p>
       <div class="row">${r.best ? `<div class="card best"><b>Best: ${esc(r.best.supplier)}</b><br>${esc(r.best.why)}</div>` : ''}
         ${r.worst ? `<div class="card worst"><b>Worst: ${esc(r.worst.supplier)}</b><br>${esc(r.worst.why)}</div>` : ''}
         <div class="card"><b>Spread</b><br>${eur(r.spread)} / year between cheapest and dearest</div></div>
       <h2>Ranking</h2><div class="wrap"><table><tr><th>Supplier</th><th>Offered</th><th>Period</th><th class="n">€/MWh</th><th class="n">€/year</th><th>Risk</th><th class="n">Service</th><th class="n">Score</th></tr>
-      ${r.rows.map((o) => `<tr><td><a href="#/contract?id=${o.id}">${esc(o.supplier)}</a> ${o.expired ? pill('expired', 'muted') : ''}</td><td>${esc(o.offeredAt)}</td>
+      ${r.rows.map((o) => `<tr><td><a href="#/contract?id=${o.id}">${esc(o.supplier)}</a> ${o.expired ? pill('expired', 'muted') : ''}${o.supersededBy ? ` ${pill('superseded', 'muted')}` : ''}</td><td>${esc(o.offeredAt)}</td>
         <td>${esc(o.period.start)} → ${esc(o.period.end)}</td><td class="n">${num(o.perMWh, 2)}</td><td class="n">${eur(o.annualCost)}${o.unpriced.length ? ` <span class="pill warning" title="${esc(o.unpriced.join(', '))}">partial</span>` : ''}</td>
         <td>${pill(`${o.risk.level} ${o.risk.score}`, o.risk.level)}</td><td class="n">${o.scores.service}</td><td class="n"><b>${o.total}</b></td></tr>`).join('')}</table></div>
+      ${r.superseded && p.get('superseded') !== '1' ? `<p class="muted small">${r.superseded} earlier version(s) of re-issued offers hidden — each supplier is ranked on its latest offer.</p>` : ''}
       <h2>Offers through time</h2><div class="card"><canvas id="tl"></canvas></div>`;
     bindFilters();
     const bySupplier = {};
@@ -149,7 +157,7 @@ const routes = {
     const b = await api(`budget?${p}`);
     const T = b.totals;
     view.innerHTML = `<h1>Budget — ${esc(b.site || '')} ${esc(b.utility)} ${b.year}</h1>
-      <form class="filters">${await siteSelect(p.get('site'))}${utilSelect(p.get('utility') || 'electricity')}<label>Year<input type="number" name="year" value="${b.year}" style="width:90px"></label></form>
+      <form class="filters">${await siteSelect(p.get('site'), { all: false })}${utilSelect(p.get('utility') || 'electricity')}<label>Year<input type="number" name="year" value="${b.year}" style="width:90px"></label></form>
       <div class="grid">${kpi(eur(T.budget), 'budget YTD')}${kpi(eur(T.advance), 'advances YTD')}${kpi(eur(T.actual), 'actual YTD')}${kpi(eur(T.variance), 'variance vs budget')}${kpi(eur(T.advanceGap), T.advanceGap >= 0 ? 'refund expected' : 'top-up expected')}</div>
       <div class="card"><canvas id="bud"></canvas></div>
       <h2>Variance explained (YTD)</h2><div class="grid">${kpi(eur(T.effects.weather), 'weather')}${kpi(eur(T.effects.usage), 'usage')}${kpi(eur(T.effects.market), 'market (open position)')}${kpi(eur(T.effects.hedge), 'hedge vs budget')}</div>
@@ -205,7 +213,7 @@ const routes = {
     const p = qs();
     if (!p.get('site')) { if (!sites.length) sites = await api('sites'); if (sites[0]) return setQs({ site: sites[0].id, utility: 'electricity' }); }
     const r = await api(`recommendations?${p}`);
-    view.innerHTML = `<h1>Procurement advice</h1><form class="filters">${await siteSelect(p.get('site'))}${utilSelect(p.get('utility') || 'electricity')}</form>
+    view.innerHTML = `<h1>Procurement advice</h1><form class="filters">${await siteSelect(p.get('site'), { all: false })}${utilSelect(p.get('utility') || 'electricity')}</form>
       <p class="muted">Expected volume after planned investments: ${num(r.futureAnnualMWh, 0)} MWh/yr · generated ${esc(r.generatedAt.slice(0, 16).replace('T', ' '))}</p>
       ${r.recommendations.map((x) => `<div class="card" style="margin-bottom:10px">${pill(x.priority)} <b>${esc(x.action)}</b><br>${esc(x.why)}</div>`).join('') || '<p class="muted">No recommendations.</p>'}`;
     bindFilters();
@@ -306,7 +314,7 @@ const routes = {
 };
 
 // Same set the server pipeline accepts (src/ingest/nextcloud.js).
-const ACCEPT = '.pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.csv,.eml';
+const ACCEPT = '.pdf,.docx,.doc,.png,.jpg,.jpeg,.webp,.gif,.txt,.csv,.eml';
 
 const KIND_LABEL = {
   contract: 'New contract', offer: 'New offer', invoice: 'New invoice', credit_note: 'Credit note', advance_payment: 'Advance payment',

@@ -19,7 +19,7 @@ export const dav = () => (client ??= createClient(
   { username: config.nextcloud.user, password: config.nextcloud.password },
 ));
 
-const ACCEPTED = /\.(pdf|png|jpe?g|webp|gif|txt|csv|eml)$/i;
+const ACCEPTED = /\.(pdf|png|jpe?g|webp|gif|txt|csv|eml|docx?)$/i;
 
 /** List every file waiting in an Inbox: [{ path, customerFolder, siteFolder, fileName, size, etag }] */
 export async function listInboxes() {
@@ -72,6 +72,7 @@ export async function ensureCustomerFolders(customerFolder, sites = []) {
 export function mimeFor(name, fallback) {
   const ext = name.split('.').pop().toLowerCase();
   return {
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', doc: 'application/msword',
     pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
     txt: 'text/plain', csv: 'text/csv', eml: 'message/rfc822',
   }[ext] || fallback || 'application/octet-stream';

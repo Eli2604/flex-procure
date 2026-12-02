@@ -5,7 +5,7 @@ import { Op } from 'sequelize';
 import {
   Contract, Invoice, Advance, BudgetLine, Hedge, Site, Customer, Supplier, Dispute, Obligation, Document,
 } from '../db/models.js';
-import { compareOffers, offersForPeriod, offerTimeline } from '../domain/offers.js';
+import { compareOffers, offersForPeriod, offerTimeline, latestPerSupplier } from '../domain/offers.js';
 import { budgetSummary } from '../domain/budget.js';
 import { supplierScorecard } from '../domain/suppliers.js';
 import { recommendProcurement } from '../domain/recommendations.js';
@@ -24,7 +24,7 @@ export async function siteContext(siteId, utility = 'electricity') {
   return { site, profile, market };
 }
 
-export async function offerComparison({ siteId, utility = 'electricity', periodStart, periodEnd, weights }) {
+export async function offerComparison({ siteId, utility = 'electricity', periodStart, periodEnd, weights, includeSuperseded = false }) {
   const where = { kind: 'offer', utility, ...(siteId ? { SiteId: siteId } : {}) };
   let offers = plain(await Contract.findAll({ where, order: [['offeredAt', 'ASC']] })).map(flatten);
   if (periodStart && periodEnd) offers = offersForPeriod(offers, periodStart, periodEnd);
@@ -34,7 +34,16 @@ export async function offerComparison({ siteId, utility = 'electricity', periodS
     now: new Date(), volumeMWhPerYear: profile?.annualMWh ?? offers[0]?.contractedVolumeMWh ?? 0,
     capacityKVA: profile?.capacityKVA ?? 0, indices: market?.indices || {}, marketVolatility: market?.volatility, supplierScores: scores,
   };
-  return { ...compareOffers(offers, ctx, weights), timeline: offerTimeline(offers, ctx), assumptions: { volumeMWhPerYear: ctx.volumeMWhPerYear, indices: ctx.indices } };
+  // Rank each supplier's LATEST offer; earlier versions stay in the timeline.
+  const { current, superseded } = latestPerSupplier(offers);
+  const ranked = compareOffers(includeSuperseded ? offers : current, ctx, weights);
+  const supersededIds = new Map(superseded.map((o) => [o.id, o.supersededBy]));
+  for (const r of ranked.rows) if (supersededIds.has(r.id)) r.supersededBy = supersededIds.get(r.id);
+  return {
+    ...ranked, superseded: superseded.length,
+    timeline: offerTimeline(offers, ctx),
+    assumptions: { volumeMWhPerYear: ctx.volumeMWhPerYear, indices: ctx.indices },
+  };
 }
 
 export async function budget({ siteId, utility = 'electricity', year = new Date().getUTCFullYear() }) {

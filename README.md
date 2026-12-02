@@ -40,6 +40,8 @@ EMS `main` @ `ebf7248c` and re-checked at boot and on every site sync.
 to Claude for contracts, offers, invoices, scans, schema failures and low confidence.
 `ollama` keeps every document on the NAS; `claude` skips the local model.
 
+Accepted files: PDF, Word `.docx` (converted to text in the app, tables kept row by row), JPG/PNG/WebP photos, TXT/CSV/EML. Old `.doc` is refused with a "save as .docx or PDF" message.
+
 ## Run locally
 
 ```bash

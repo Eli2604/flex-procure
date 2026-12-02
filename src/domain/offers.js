@@ -81,6 +81,30 @@ export function offerTimeline(offers, ctx = {}) {
     .map((r) => ({ offeredAt: r.offeredAt, supplier: r.supplier, perMWh: r.perMWh, total: r.total, id: r.id }));
 }
 
+/**
+ * A supplier that re-issues its offer for the same delivery period replaces the
+ * earlier one. Returns the latest per supplier (by offered date, then id) and the
+ * older versions it superseded, each pointing at its replacement.
+ */
+export function latestPerSupplier(offers) {
+  const order = (o) => [String(o.offeredAt || ''), Number(o.id) || 0];
+  const sorted = [...offers].sort((a, b) => {
+    const [da, ia] = order(a); const [db, ib] = order(b);
+    return db.localeCompare(da) || ib - ia; // newest first
+  });
+  const current = [];
+  const superseded = [];
+  for (const o of sorted) {
+    const newer = current.find((c) => (c.supplier || '').toLowerCase() === (o.supplier || '').toLowerCase()
+      && overlap(c, o));
+    if (newer) superseded.push({ ...o, supersededBy: newer.id });
+    else current.push(o);
+  }
+  return { current, superseded };
+}
+const overlap = (a, b) => !a.startDate || !b.startDate || !a.endDate || !b.endDate
+  || (new Date(a.startDate) <= new Date(b.endDate) && new Date(b.startDate) <= new Date(a.endDate));
+
 /** Offers overlapping a given delivery period (the "same period" view). */
 export function offersForPeriod(offers, start, end) {
   const s = new Date(start);

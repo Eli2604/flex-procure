@@ -132,3 +132,4 @@ label.check input { margin-top: 3px; accent-color: var(--accent); width: 16px; h
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } .drop, .drop-icon { transition: none; } }
 @media (max-width: 720px) { .drop { flex-direction: column; text-align: center; } .uploads li { flex-wrap: wrap; } .uploads .state { margin-left: 0; } }
+.check.inline { align-self: end; padding-bottom: 8px; }

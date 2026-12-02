@@ -71,7 +71,10 @@ export function createApp() {
       fileName, mime: mimeFor(fileName, req.get('content-type')), source: 'upload',
       customerId: int(req.get('x-customer-id')), siteId: int(req.get('x-site-id')),
     });
-    res.status(out.outcome === 'duplicate' ? 200 : 201).json({ id: out.document.id, outcome: out.outcome, docType: out.document.docType });
+    res.status(out.outcome === 'duplicate' ? 200 : 201).json({
+      id: out.document.id, outcome: out.outcome, docType: out.document.docType,
+      error: out.outcome === 'failed' ? out.document.error : undefined,
+    });
   }));
   // Reviewer correction: reassign type/site, mark reviewed.
   r.patch('/api/documents/:id', requireRole('admin', 'procurement', 'finance'), wrap(async (req, res) => {
@@ -85,6 +88,7 @@ export function createApp() {
   // ── offers / contracts ──
   r.get('/api/offers/compare', wrap(async (req, res) => res.json(await insights.offerComparison({
     siteId: int(q(req, 'site')), utility: q(req, 'utility', 'electricity'), periodStart: q(req, 'from'), periodEnd: q(req, 'to'),
+    includeSuperseded: req.query.superseded === '1',
     weights: req.query.wPrice ? { price: +req.query.wPrice, risk: +req.query.wRisk, service: +req.query.wService } : undefined,
   }))));
   r.get('/api/contracts', wrap(async (req, res) => res.json(await Contract.findAll({
