@@ -1,0 +1,87 @@
+# EMS Contracts stack. Its OWN compose project (`ems-contracts`), attached to the
+# EMS network as an external network. Deliberately not an overlay on the `ems`
+# project: EMS's qnap-deploy.sh runs `up -d --remove-orphans`, which would delete
+# any container in project `ems` that its compose files don't declare.
+#
+# Reaches over `ems_default`:  api:3141 (contracts bridge), ems-nextcloud:80 (folder drop)
+# Reached from EMS edge nginx: contracts:3150 (UI/API), contracts-mcp:3151 (MCP)
+name: ems-contracts
+
+x-logs: &logs
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-app: &app
+  image: ${CONTRACTS_IMAGE:-ghcr.io/eli2604/ems-contracts}:${CONTRACTS_IMAGE_TAG:-latest}
+  logging: *logs
+  restart: unless-stopped
+  env_file: [.env]            # written by scripts/qnap-deploy.sh; see .env.example
+  environment:
+    CONTRACTS_DB_HOST: contracts-db
+    CONTRACTS_DATA_DIR: /data
+  volumes:
+    - ${CONTRACTS_DATA_DIR:-/share/Container/ems-contracts/data}:/data
+  depends_on:
+    contracts-db: { condition: service_healthy }
+  networks: [default, ems]
+
+services:
+  contracts:
+    <<: *app
+    environment:
+      CONTRACTS_ROLE: web
+      CONTRACTS_DB_HOST: contracts-db
+      CONTRACTS_DATA_DIR: /data
+    ports:
+      # Loopback by default; the EMS edge nginx reaches it over the ems network.
+      - "${CONTRACTS_PUBLISH:-127.0.0.1:3150}:3150"
+    mem_limit: ${CONTRACTS_MEM_LIMIT:-512m}
+    cpus: ${CONTRACTS_CPUS:-1.0}
+
+  contracts-worker:
+    <<: *app
+    environment:
+      CONTRACTS_ROLE: worker
+      CONTRACTS_DB_HOST: contracts-db
+      CONTRACTS_DATA_DIR: /data
+    # Holds whole PDFs in memory while base64-encoding them for the model.
+    mem_limit: ${CONTRACTS_WORKER_MEM_LIMIT:-768m}
+    cpus: ${CONTRACTS_WORKER_CPUS:-1.0}
+
+  contracts-mcp:
+    <<: *app
+    environment:
+      CONTRACTS_ROLE: mcp
+      CONTRACTS_DB_HOST: contracts-db
+      CONTRACTS_DATA_DIR: /data
+    ports:
+      - "${CONTRACTS_MCP_PUBLISH:-127.0.0.1:3151}:3151"
+    mem_limit: ${CONTRACTS_MCP_MEM_LIMIT:-384m}
+    cpus: ${CONTRACTS_MCP_CPUS:-0.5}
+
+  contracts-db:
+    image: mariadb:11
+    logging: *logs
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: contracts
+      MARIADB_USER: contracts
+      MARIADB_PASSWORD: ${CONTRACTS_DB_PASSWORD:?set CONTRACTS_DB_PASSWORD in .env}
+      MARIADB_ROOT_PASSWORD: ${CONTRACTS_DB_ROOT_PASSWORD:?set CONTRACTS_DB_ROOT_PASSWORD in .env}
+    volumes:
+      - contracts_db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    mem_limit: ${CONTRACTS_DB_MEM_LIMIT:-512m}
+    networks: [default]
+
+networks:
+  ems:
+    name: ${EMS_NETWORK:-ems_default}
+    external: true
+
+volumes:
+  contracts_db:

@@ -1,0 +1,224 @@
+// Hash-routed SPA. Relative API paths so it works at / and behind /contracts/.
+const $ = (s, el = document) => el.querySelector(s);
+const view = $('#view');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const eur = (v) => (v == null ? '—' : new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(v));
+const num = (v, d = 1) => (v == null ? '—' : Number(v).toFixed(d));
+const pill = (t, cls = t) => `<span class="pill ${esc(cls)}">${esc(t)}</span>`;
+let charts = [];
+
+async function api(path, opts = {}) {
+  const res = await fetch(`api/${path}`, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, ...opts });
+  if (res.status === 401) { renderLogin(); throw new Error('unauthenticated'); }
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+  return res.json();
+}
+const qs = () => new URLSearchParams(location.hash.split('?')[1] || '');
+const setQs = (p) => { location.hash = `${location.hash.split('?')[0]}?${new URLSearchParams(Object.entries(p).filter(([, v]) => v !== '' && v != null))}`; };
+
+let sites = [];
+async function siteSelect(selected) {
+  if (!sites.length) sites = await api('sites');
+  return `<label>Site<select name="site"><option value="">All</option>${sites.map((s) => `<option value="${s.id}" ${String(s.id) === String(selected) ? 'selected' : ''}>${esc(s.Customer?.name ? `${s.Customer.name} / ` : '')}${esc(s.name)}</option>`).join('')}</select></label>`;
+}
+const utilSelect = (u = 'electricity') => `<label>Utility<select name="utility">${['electricity', 'gas', 'water', 'heat', 'telecom', 'insurance', 'maintenance'].map((x) => `<option ${x === u ? 'selected' : ''}>${x}</option>`).join('')}</select></label>`;
+function bindFilters(extra = {}) {
+  const f = $('.filters');
+  f?.addEventListener('change', () => setQs({ ...extra, ...Object.fromEntries(new FormData(f)) }));
+}
+
+// ── screens ──
+const routes = {
+  '': async () => {
+    const d = await api('dashboard');
+    view.innerHTML = `<h1>Overview</h1>
+      <div class="grid">
+        ${kpi(d.docs, 'documents')}${kpi(d.review, 'need review', '#/documents?status=review')}${kpi(d.offers, 'open offers', '#/offers')}
+        ${kpi(d.contracts, 'active contracts', '#/renewals')}${kpi(d.differing, 'invoices differ', '#/invoices?status=differs')}
+      </div>
+      <h2>Deadlines (60 days)</h2>${obligationsTable(d.obligations)}
+      <h2>Renewal timeframe</h2>${renewalsTable(d.renewals.slice(0, 8))}`;
+  },
+
+  documents: async () => {
+    const p = qs();
+    const docs = await api(`documents?${p}`);
+    view.innerHTML = `<h1>Documents</h1>
+      <div class="drop" id="drop">Drop files here, or put them in the customer's <b>Inbox</b> folder in Nextcloud.<br><input type="file" id="file" multiple></div>
+      <form class="filters"><label>Search<input name="q" value="${esc(p.get('q') || '')}"></label>
+        <label>Type<select name="type"><option value="">All</option>${['contract', 'offer', 'invoice', 'credit_note', 'advance_payment', 'bank_statement', 'receipt', 'asset_nameplate', 'installation_picture', 'asset_guarantee', 'other'].map((t) => `<option ${p.get('type') === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label></form>
+      <div class="wrap"><table><tr><th>Date</th><th>Title</th><th>Type</th><th>Industry</th><th>Customer / site</th><th>Status</th></tr>
+      ${docs.map((d) => `<tr><td>${esc(d.documentDate || d.createdAt?.slice(0, 10))}</td><td><a href="#/document?id=${d.id}">${esc(d.title || d.fileName)}</a></td>
+        <td>${esc(d.docType)}</td><td>${esc(d.industry)}</td><td>${esc([d.Customer?.name, d.Site?.name].filter(Boolean).join(' / '))}</td><td>${pill(d.status)}</td></tr>`).join('')}</table></div>`;
+    bindFilters();
+    const drop = $('#drop');
+    const send = async (files) => {
+      for (const f of files) {
+        drop.textContent = `Reading ${f.name}…`;
+        const r = await fetch('api/documents', { method: 'POST', body: f, headers: { 'x-file-name': encodeURIComponent(f.name), 'Content-Type': f.type || 'application/octet-stream' } });
+        const j = await r.json();
+        drop.textContent = `${f.name}: ${j.outcome} (${j.docType || '?'})`;
+      }
+      setTimeout(render, 800);
+    };
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', (e) => { e.preventDefault(); send(e.dataTransfer.files); });
+    $('#file').addEventListener('change', (e) => send(e.target.files));
+  },
+
+  document: async () => {
+    const d = await api(`documents/${qs().get('id')}`);
+    view.innerHTML = `<h1>${esc(d.title || d.fileName)}</h1>
+      <p>${pill(d.docType || '?', '')} ${pill(d.industry || '?', '')} ${pill(d.status)} <span class="muted">confidence ${Math.round((d.confidence || 0) * 100)}% · ${esc(d.model || '')}</span></p>
+      <p>${esc(d.summary)}</p><p><a href="api/documents/${d.id}/file" target="_blank">Open original</a> · <span class="muted">${esc(d.sourcePath || '')}</span></p>
+      ${d.error ? `<p class="failed">${esc(d.error)}</p>` : ''}
+      <h2>Extracted data</h2><pre>${esc(JSON.stringify(d.extraction, null, 2))}</pre>`;
+  },
+
+  offers: async () => {
+    const p = qs();
+    const r = await api(`offers/compare?${p}`);
+    view.innerHTML = `<h1>Offer comparison</h1>
+      <form class="filters">${await siteSelect(p.get('site'))}${utilSelect(p.get('utility') || 'electricity')}
+        <label>Period from<input type="date" name="from" value="${esc(p.get('from') || '')}"></label><label>to<input type="date" name="to" value="${esc(p.get('to') || '')}"></label>
+        <label>Weight price<input type="number" step="0.05" name="wPrice" value="${p.get('wPrice') || r.weights.price.toFixed(2)}" style="width:80px"></label>
+        <label>risk<input type="number" step="0.05" name="wRisk" value="${p.get('wRisk') || r.weights.risk.toFixed(2)}" style="width:80px"></label>
+        <label>service<input type="number" step="0.05" name="wService" value="${p.get('wService') || r.weights.service.toFixed(2)}" style="width:80px"></label></form>
+      <p class="muted">Priced on ${num(r.assumptions.volumeMWhPerYear, 0)} MWh/yr and indices ${esc(Object.entries(r.assumptions.indices || {}).map(([k, v]) => `${k} ${num(v)}`).join(', ') || '(EMS market data unavailable)')}.</p>
+      <div class="row">${r.best ? `<div class="card best"><b>Best: ${esc(r.best.supplier)}</b><br>${esc(r.best.why)}</div>` : ''}
+        ${r.worst ? `<div class="card worst"><b>Worst: ${esc(r.worst.supplier)}</b><br>${esc(r.worst.why)}</div>` : ''}
+        <div class="card"><b>Spread</b><br>${eur(r.spread)} / year between cheapest and dearest</div></div>
+      <h2>Ranking</h2><div class="wrap"><table><tr><th>Supplier</th><th>Offered</th><th>Period</th><th class="n">€/MWh</th><th class="n">€/year</th><th>Risk</th><th class="n">Service</th><th class="n">Score</th></tr>
+      ${r.rows.map((o) => `<tr><td><a href="#/contract?id=${o.id}">${esc(o.supplier)}</a> ${o.expired ? pill('expired', 'muted') : ''}</td><td>${esc(o.offeredAt)}</td>
+        <td>${esc(o.period.start)} → ${esc(o.period.end)}</td><td class="n">${num(o.perMWh, 2)}</td><td class="n">${eur(o.annualCost)}${o.unpriced.length ? ` <span class="pill warning" title="${esc(o.unpriced.join(', '))}">partial</span>` : ''}</td>
+        <td>${pill(`${o.risk.level} ${o.risk.score}`, o.risk.level)}</td><td class="n">${o.scores.service}</td><td class="n"><b>${o.total}</b></td></tr>`).join('')}</table></div>
+      <h2>Offers through time</h2><div class="card"><canvas id="tl"></canvas></div>`;
+    bindFilters();
+    const bySupplier = {};
+    for (const t of r.timeline) (bySupplier[t.supplier] ??= []).push({ x: t.offeredAt, y: t.perMWh });
+    chart('tl', { type: 'line', data: { datasets: Object.entries(bySupplier).map(([label, data]) => ({ label, data, tension: 0.2 })) }, options: { parsing: { xAxisKey: 'x', yAxisKey: 'y' }, scales: { x: { type: 'category', labels: [...new Set(r.timeline.map((t) => t.offeredAt))] }, y: { title: { display: true, text: '€/MWh' } } } } });
+  },
+
+  contract: async () => {
+    const c = await api(`contracts/${qs().get('id')}`);
+    const t = c.terms || {};
+    view.innerHTML = `<h1>${esc(c.supplierName)} — ${esc(c.utility)} ${esc(c.kind)}</h1>
+      <p>${pill(c.status, '')} ${pill(`risk ${c.riskLevel} ${c.riskScore}`, c.riskLevel)} <span class="muted">${esc(c.Site?.name || 'no site matched')}</span></p>
+      <div class="grid">${kv('Start', c.startDate)}${kv('End', c.endDate)}${kv('Notice', c.noticePeriodDays != null ? `${c.noticePeriodDays} days` : '—')}${kv('Tacit renewal', c.autoRenewal ? 'yes' : 'no')}${kv('Volume', t.contractedVolumeMWh ? `${t.contractedVolumeMWh} MWh` : '—')}${kv('Tolerance', t.volumeTolerancePct != null ? `±${t.volumeTolerancePct}%` : '—')}</div>
+      <h2>Price components</h2><div class="wrap"><table><tr><th>Name</th><th>Kind</th><th>Unit</th><th class="n">Price</th><th>Index</th><th class="n">Coef.</th><th class="n">Adder</th><th>Formula</th></tr>
+      ${(t.priceComponents || []).map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.kind)}</td><td>${esc(p.unit)}</td><td class="n">${p.unitPrice ?? ''}</td><td>${esc(p.index || '')}</td><td class="n">${p.coefficient ?? ''}</td><td class="n">${p.adder ?? ''}</td><td>${esc(p.formula || '')}</td></tr>`).join('')}</table></div>
+      <h2>Risk factors</h2><ul>${(c.riskFactors || []).map((f) => `<li><b>+${f.points}</b> ${esc(f.reason)}</li>`).join('') || '<li class="muted">None</li>'}</ul>
+      <h2>Obligations</h2>${obligationsTable(c.Obligations || [])}
+      <h2>Key terms</h2><ul>${(t.keyTerms || []).map((k) => `<li>${esc(k)}</li>`).join('')}</ul>
+      <p><a href="#/document?id=${c.DocumentId}">Source document</a></p>`;
+  },
+
+  budget: async () => {
+    const p = qs();
+    if (!p.get('site')) { if (!sites.length) sites = await api('sites'); if (sites[0]) return setQs({ site: sites[0].id, utility: 'electricity' }); }
+    const b = await api(`budget?${p}`);
+    const T = b.totals;
+    view.innerHTML = `<h1>Budget — ${esc(b.site || '')} ${esc(b.utility)} ${b.year}</h1>
+      <form class="filters">${await siteSelect(p.get('site'))}${utilSelect(p.get('utility') || 'electricity')}<label>Year<input type="number" name="year" value="${b.year}" style="width:90px"></label></form>
+      <div class="grid">${kpi(eur(T.budget), 'budget YTD')}${kpi(eur(T.advance), 'advances YTD')}${kpi(eur(T.actual), 'actual YTD')}${kpi(eur(T.variance), 'variance vs budget')}${kpi(eur(T.advanceGap), T.advanceGap >= 0 ? 'refund expected' : 'top-up expected')}</div>
+      <div class="card"><canvas id="bud"></canvas></div>
+      <h2>Variance explained (YTD)</h2><div class="grid">${kpi(eur(T.effects.weather), 'weather')}${kpi(eur(T.effects.usage), 'usage')}${kpi(eur(T.effects.market), 'market (open position)')}${kpi(eur(T.effects.hedge), 'hedge vs budget')}</div>
+      <h2>Monthly</h2><div class="wrap"><table><tr><th>Month</th><th class="n">Budget</th><th class="n">Advance</th><th class="n">Actual</th><th>Source</th><th class="n">Hedged</th><th class="n">Variance</th><th>Why</th></tr>
+      ${b.rows.map((m) => `<tr><td>${m.month}</td><td class="n">${eur(m.budget)}</td><td class="n">${eur(m.advance)}</td><td class="n">${eur(m.actual)}</td><td>${esc(m.actualSource || '')}</td><td class="n">${Math.round(m.hedged.share * 100)}%</td><td class="n">${eur(m.variance)}</td><td>${m.explanation.map(esc).join('<br>')}</td></tr>`).join('')}</table></div>`;
+    bindFilters();
+    chart('bud', { type: 'bar', data: { labels: b.rows.map((m) => m.month), datasets: [
+      { label: 'Budget', data: b.rows.map((m) => m.budget) }, { label: 'Advance', data: b.rows.map((m) => m.advance) },
+      { label: 'Actual', data: b.rows.map((m) => m.actual) },
+    ] } });
+  },
+
+  invoices: async () => {
+    const p = qs();
+    const list = await api(`invoices?${p}`);
+    view.innerHTML = `<h1>Invoice verification</h1>
+      <form class="filters"><label>Status<select name="status"><option value="">All</option>${['differs', 'ok', 'unverified', 'pending'].map((s) => `<option ${p.get('status') === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>${await siteSelect(p.get('site'))}</form>
+      <div class="wrap"><table><tr><th>Number</th><th>Supplier</th><th>Site</th><th>Period</th><th class="n">Excl. VAT</th><th>Result</th><th class="n">Impact</th></tr>
+      ${list.map((i) => `<tr><td><a href="#/invoice?id=${i.id}">${esc(i.number)}</a></td><td>${esc(i.supplierName)}</td><td>${esc(i.Site?.name || '')}</td><td>${esc(i.periodStart)} → ${esc(i.periodEnd)}</td>
+        <td class="n">${eur(i.totalExclVat)}</td><td>${pill(i.verificationStatus)}</td><td class="n">${eur(i.verification?.impact)}</td></tr>`).join('')}</table></div>`;
+    bindFilters();
+  },
+
+  invoice: async () => {
+    const id = qs().get('id');
+    const i = await api(`invoices/${id}`);
+    const v = i.verification || { lines: [], findings: [] };
+    view.innerHTML = `<h1>Invoice ${esc(i.number)} — ${esc(i.supplierName)}</h1>
+      <p>${pill(i.verificationStatus)} ${esc(v.summary || '')}</p>
+      <p><button id="reverify" class="ghost">Re-verify against EMS</button> <button id="dispute">Open dispute</button> <a href="#/document?id=${i.DocumentId}">Source document</a></p>
+      <h2>Lines: EMS vs. invoice</h2><div class="wrap"><table><tr><th>Line</th><th>Category</th><th class="n">Qty</th><th>Unit</th><th class="n">Unit price</th><th class="n">Amount</th><th>Check</th></tr>
+      ${(v.lines || []).map((l) => `<tr><td>${esc(l.description)}</td><td>${esc(l.category)}</td><td class="n">${l.quantity ?? ''}</td><td>${esc(l.unit || '')}</td><td class="n">${l.unitPrice ?? ''}</td><td class="n">${eur(l.amount)}</td>
+        <td>${l.issues.length ? l.issues.map((x) => `<div class="differs">${esc(x.message)}${x.delta != null ? ` (${eur(x.delta)})` : ''}</div>`).join('') : pill('ok')}</td></tr>`).join('')}</table></div>
+      ${v.findings?.length ? `<h2>Totals</h2><ul>${v.findings.map((f) => `<li class="differs">${esc(f.message)}</li>`).join('')}</ul>` : ''}
+      <p class="muted">EMS coverage of the period: ${v.context?.measuredCoverage != null ? `${Math.round(v.context.measuredCoverage * 100)}%` : 'n/a'}.</p>`;
+    $('#reverify').onclick = async () => { await api(`invoices/${id}/verify`, { method: 'POST' }); render(); };
+    $('#dispute').onclick = async () => { const notes = prompt('Dispute note for the supplier'); if (notes != null) { await api(`invoices/${id}/dispute`, { method: 'POST', body: JSON.stringify({ notes }) }); render(); } };
+  },
+
+  renewals: async () => {
+    const [r, o] = await Promise.all([api('renewals?days=730'), api('obligations?days=365')]);
+    view.innerHTML = `<h1>Renewal timeframe</h1>${renewalsTable(r)}<h2>All open obligations (12 months)</h2>${obligationsTable(o)}`;
+    view.querySelectorAll('[data-done]').forEach((b) => (b.onclick = async () => { await api(`obligations/${b.dataset.done}/done`, { method: 'POST' }); render(); }));
+  },
+
+  suppliers: async () => {
+    const s = await api('suppliers');
+    view.innerHTML = `<h1>Supplier performance</h1><div class="wrap"><table><tr><th>Supplier</th><th class="n">Score</th><th class="n">Invoice accuracy</th><th class="n">Verified</th><th class="n">Over-billed</th><th class="n">On time</th><th class="n">Disputes</th><th class="n">Response (days)</th></tr>
+      ${s.map((x) => `<tr><td>${esc(x.supplier)}</td><td class="n"><b>${x.score ?? '—'}</b></td><td class="n">${x.metrics.invoiceAccuracy ?? '—'}%</td><td class="n">${x.metrics.invoicesVerified}</td><td class="n">${eur(x.metrics.overbilledEur)}</td><td class="n">${x.metrics.timeliness ?? '—'}%</td><td class="n">${x.metrics.disputes}</td><td class="n">${x.metrics.avgResponseDays ?? '—'}</td></tr>`).join('')}</table></div>`;
+  },
+
+  recommendations: async () => {
+    const p = qs();
+    if (!p.get('site')) { if (!sites.length) sites = await api('sites'); if (sites[0]) return setQs({ site: sites[0].id, utility: 'electricity' }); }
+    const r = await api(`recommendations?${p}`);
+    view.innerHTML = `<h1>Procurement advice</h1><form class="filters">${await siteSelect(p.get('site'))}${utilSelect(p.get('utility') || 'electricity')}</form>
+      <p class="muted">Expected volume after planned investments: ${num(r.futureAnnualMWh, 0)} MWh/yr · generated ${esc(r.generatedAt.slice(0, 16).replace('T', ' '))}</p>
+      ${r.recommendations.map((x) => `<div class="card" style="margin-bottom:10px">${pill(x.priority)} <b>${esc(x.action)}</b><br>${esc(x.why)}</div>`).join('') || '<p class="muted">No recommendations.</p>'}`;
+    bindFilters();
+  },
+
+  notifications: async () => {
+    const [list, me] = await Promise.all([api('notifications'), api('me')]);
+    const ch = { email: true, inapp: true, ems: true, ...(me.channels || {}) };
+    view.innerHTML = `<h1>Notifications</h1>
+      <div class="card"><b>My preferences</b> <span class="muted">(roles: ${esc((me.roles || []).join(', '))})</span>
+        <form id="prefs" class="filters">${['email', 'inapp', 'ems'].map((c) => `<label><span>${{ email: 'E-mail', inapp: 'Notification centre', ems: 'EMS bell' }[c]}</span><input type="checkbox" name="${c}" ${ch[c] ? 'checked' : ''}></label>`).join('')}<button>Save</button></form></div>
+      <p><button class="ghost" id="readall">Mark all read</button></p>
+      <div class="wrap"><table>${list.map((n) => `<tr><td>${pill(n.severity)}</td><td>${n.readAt ? '' : '●'}</td><td><a href="#${esc(n.href || '/')}">${esc(n.title)}</a><div class="muted">${esc(n.body || '').replace(/\n/g, '<br>')}</div></td><td class="muted">${esc(n.createdAt.slice(0, 16).replace('T', ' '))}</td></tr>`).join('')}</table></div>`;
+    $('#prefs').onsubmit = async (e) => { e.preventDefault(); const f = new FormData(e.target); await api('me/preferences', { method: 'PUT', body: JSON.stringify({ channels: { email: f.has('email'), inapp: f.has('inapp'), ems: f.has('ems') } }) }); };
+    $('#readall').onclick = async () => { await api('notifications/read', { method: 'POST', body: '{}' }); render(); };
+  },
+};
+
+// ── helpers ──
+const kpi = (v, label, href) => `<div class="card kpi">${href ? `<a href="${href}">` : ''}<b>${esc(v)}</b><span>${esc(label)}</span>${href ? '</a>' : ''}</div>`;
+const kv = (k, v) => `<div class="card kpi"><span>${esc(k)}</span><b style="font-size:16px">${esc(v ?? '—')}</b></div>`;
+const obligationsTable = (o) => (o.length ? `<div class="wrap"><table><tr><th>Due</th><th>What</th><th>Site</th><th></th></tr>${o.map((x) => `<tr><td>${esc(x.dueDate)}</td><td>${x.ContractId ? `<a href="#/contract?id=${x.ContractId}">${esc(x.title)}</a>` : esc(x.title)}</td><td>${esc(x.Site?.name || '')}</td><td>${x.id ? `<button class="ghost" data-done="${x.id}">Done</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="muted">Nothing due.</p>');
+const renewalsTable = (r) => (r.length ? `<div class="wrap"><table><tr><th>Supplier</th><th>Utility</th><th>Notice deadline</th><th class="n">Days left</th><th>Ends</th><th>Tacit renewal</th></tr>${r.map((x) => `<tr><td><a href="#/contract?id=${x.id}">${esc(x.supplier)}</a></td><td>${esc(x.utility)}</td><td>${esc(x.noticeDeadline)}</td><td class="n">${pill(x.daysToNotice, x.daysToNotice < 30 ? 'high' : x.daysToNotice < 90 ? 'medium' : 'low')}</td><td>${esc(x.endDate)}</td><td>${x.autoRenewal ? 'yes' : 'no'}</td></tr>`).join('')}</table></div>` : '<p class="muted">No contracts ending in this horizon.</p>');
+function chart(id, cfg) { if (window.Chart) charts.push(new window.Chart(document.getElementById(id), cfg)); }
+
+function renderLogin() {
+  view.innerHTML = `<form class="login card" id="login"><h1>Sign in</h1><input name="email" type="email" placeholder="E-mail" required><input name="password" type="password" placeholder="Password" required><button>Sign in</button><p class="muted" id="err"></p></form>`;
+  $('#login').onsubmit = async (e) => {
+    e.preventDefault();
+    const res = await fetch('api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
+    if (res.ok) render(); else $('#err').textContent = 'Invalid credentials';
+  };
+}
+
+async function render() {
+  charts.forEach((c) => c.destroy()); charts = [];
+  const name = location.hash.replace(/^#\/?/, '').split('?')[0];
+  document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === `#/${name}`));
+  try {
+    await (routes[name] || routes[''])();
+    const n = await api('notifications'); $('#unread').textContent = n.filter((x) => !x.readAt).length || '';
+  } catch (e) { if (e.message !== 'unauthenticated') view.innerHTML = `<p class="failed">${esc(e.message)}</p>`; }
+}
+window.addEventListener('hashchange', render);
+render();

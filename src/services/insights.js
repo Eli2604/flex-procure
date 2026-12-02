@@ -1,0 +1,154 @@
+// Read models for the screens, the JSON API and the MCP tools. One function per
+// question, so the three surfaces cannot drift apart.
+
+import { Op } from 'sequelize';
+import {
+  Contract, Invoice, Advance, BudgetLine, Hedge, Site, Customer, Supplier, Dispute, Obligation, Document,
+} from '../db/models.js';
+import { compareOffers, offersForPeriod, offerTimeline } from '../domain/offers.js';
+import { budgetSummary } from '../domain/budget.js';
+import { supplierScorecard } from '../domain/suppliers.js';
+import { recommendProcurement } from '../domain/recommendations.js';
+import { renewalTimeframe } from '../domain/obligations.js';
+import { ems } from '../ems/client.js';
+
+const plain = (rows) => rows.map((r) => r.get({ plain: true }));
+const flatten = (c) => ({ ...(c.terms || {}), ...c, supplier: c.supplierName, priceComponents: c.terms?.priceComponents || [] });
+
+export async function siteContext(siteId, utility = 'electricity') {
+  const site = siteId ? await Site.findByPk(siteId) : null;
+  const [profile, market] = await Promise.all([
+    site?.emsSiteId ? ems.profile(site.emsSiteId) : null,
+    ems.market(utility),
+  ]);
+  return { site, profile, market };
+}
+
+export async function offerComparison({ siteId, utility = 'electricity', periodStart, periodEnd, weights }) {
+  const where = { kind: 'offer', utility, ...(siteId ? { SiteId: siteId } : {}) };
+  let offers = plain(await Contract.findAll({ where, order: [['offeredAt', 'ASC']] })).map(flatten);
+  if (periodStart && periodEnd) offers = offersForPeriod(offers, periodStart, periodEnd);
+  const { profile, market } = await siteContext(siteId, utility);
+  const scores = await supplierServiceScores();
+  const ctx = {
+    now: new Date(), volumeMWhPerYear: profile?.annualMWh ?? offers[0]?.contractedVolumeMWh ?? 0,
+    capacityKVA: profile?.capacityKVA ?? 0, indices: market?.indices || {}, marketVolatility: market?.volatility, supplierScores: scores,
+  };
+  return { ...compareOffers(offers, ctx, weights), timeline: offerTimeline(offers, ctx), assumptions: { volumeMWhPerYear: ctx.volumeMWhPerYear, indices: ctx.indices } };
+}
+
+export async function budget({ siteId, utility = 'electricity', year = new Date().getUTCFullYear() }) {
+  const site = await Site.findByPk(siteId);
+  const from = `${year}-01`; const to = `${year}-12`;
+  const [lines, advances, hedges, actuals, dd] = await Promise.all([
+    BudgetLine.findAll({ where: { SiteId: siteId, utility, month: { [Op.between]: [from, to] } } }),
+    Advance.findAll({ where: { SiteId: siteId, utility } }),
+    Hedge.findAll({ where: { SiteId: siteId, utility } }),
+    site?.emsSiteId ? ems.monthlyEnergy(site.emsSiteId, from, to) : null,
+    site?.emsSiteId ? ems.degreeDays(site.emsSiteId, from, to) : null,
+  ]);
+  const invoiceMonths = await invoiceActuals(siteId, utility, year);
+  const months = [];
+  for (let i = 1; i <= 12; i++) {
+    const month = `${year}-${String(i).padStart(2, '0')}`;
+    const b = lines.find((l) => l.month === month);
+    const a = actuals?.find((x) => x.month === month && x.utility === utility);
+    const inv = invoiceMonths[month];
+    const actual = a ? { volume: a.volume, price: a.unitCostEur ?? (a.costEur && a.volume ? a.costEur / a.volume : null), source: a.source || 'ems' }
+      : inv ? { ...inv, source: 'invoice' } : null;
+    const adv = advances.filter((x) => monthIn(month, x.periodStart, x.periodEnd));
+    const advAmount = adv.reduce((s, x) => s + Number(x.amount || 0) / Math.max(1, monthsSpan(x.periodStart, x.periodEnd)), 0);
+    const h = hedges.filter((x) => monthIn(month, x.deliveryStart, x.deliveryEnd));
+    const hedgeVol = h.reduce((s, x) => s + (x.volumeMWh || 0) / Math.max(1, monthsSpan(x.deliveryStart, x.deliveryEnd)), 0);
+    const hedgePrice = hedgeVol ? h.reduce((s, x) => s + (x.price || 0) * (x.volumeMWh || 0), 0) / h.reduce((s, x) => s + (x.volumeMWh || 0), 0) : null;
+    const d = dd?.find((x) => x.month === month);
+    months.push({
+      month, utility,
+      budget: b ? { volume: b.volume, price: b.price, source: b.source } : null,
+      advance: { amount: advAmount },
+      actual,
+      hedge: { volume: hedgeVol, price: hedgePrice },
+      degreeDays: d ? { actual: utility === 'electricity' && d.cdd ? d.cdd : d.hdd, normal: utility === 'electricity' && d.cddNormal ? d.cddNormal : d.hddNormal } : null,
+      weatherSensitivity: site?.weatherSensitivity?.[utility] ?? (utility === 'gas' ? 0.8 : 0.1),
+    });
+  }
+  return { site: site?.name, utility, year, ...budgetSummary(months.filter((m) => m.budget || m.actual || m.advance.amount)) };
+}
+
+async function invoiceActuals(siteId, utility, year) {
+  const invs = await Invoice.findAll({ where: { SiteId: siteId, utility, periodStart: { [Op.gte]: `${year}-01-01` } } });
+  const out = {};
+  for (const i of invs) {
+    const energy = (i.lines || []).filter((l) => l.category === 'energy');
+    const vol = energy.reduce((s, l) => s + (l.unit?.toLowerCase() === 'kwh' ? (l.quantity || 0) / 1000 : l.quantity || 0), 0);
+    const months = Math.max(1, monthsSpan(i.periodStart, i.periodEnd));
+    const start = new Date(i.periodStart);
+    for (let k = 0; k < months; k++) {
+      const d = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + k, 1));
+      const key = d.toISOString().slice(0, 7);
+      out[key] = { volume: vol / months, price: vol ? Number(i.totalExclVat || 0) / vol : null };
+    }
+  }
+  return out;
+}
+
+export async function supplierServiceScores() {
+  const cards = await supplierScorecards();
+  return Object.fromEntries(cards.filter((c) => c.score != null).map((c) => [c.supplier, c.score]));
+}
+
+export async function supplierScorecards() {
+  const suppliers = await Supplier.findAll({ include: [Invoice, Contract] });
+  const disputes = plain(await Dispute.findAll());
+  return suppliers.map((s) => supplierScorecard(s.name, {
+    invoices: s.Invoices.map((i) => ({ verification: i.verification, issuedAt: i.issuedAt, periodEnd: i.periodEnd })),
+    disputes: disputes.filter((d) => d.SupplierId === s.id),
+    offers: s.Contracts.filter((c) => c.kind === 'offer').map((c) => ({ requestedAt: c.terms?.requestedAt, offeredAt: c.offeredAt })),
+  })).sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+}
+
+export async function renewals({ horizonDays = 365, siteId } = {}) {
+  const contracts = plain(await Contract.findAll({ where: { kind: 'contract', status: 'active', ...(siteId ? { SiteId: siteId } : {}) } })).map(flatten);
+  return renewalTimeframe(contracts, new Date(), horizonDays);
+}
+
+export async function upcomingObligations(days = 90) {
+  const until = new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
+  return plain(await Obligation.findAll({ where: { done: false, dueDate: { [Op.lte]: until } }, order: [['dueDate', 'ASC']], include: [Contract, Site] }));
+}
+
+export async function recommendation({ siteId, utility = 'electricity' }) {
+  const { profile, market } = await siteContext(siteId, utility);
+  const current = await Contract.findOne({ where: { SiteId: siteId, utility, kind: 'contract', status: 'active' }, order: [['endDate', 'DESC']] });
+  const offers = await offerComparison({ siteId, utility }).catch(() => null);
+  return recommendProcurement({
+    now: new Date(), utility, market: market || {}, site: profile || {},
+    investments: profile?.plannedInvestments || [], contract: current ? flatten(current.get({ plain: true })) : null,
+    offers: offers?.rows?.length ? offers : null,
+  });
+}
+
+export async function searchDocuments({ q, docType, industry, customerId, limit = 25 }) {
+  const where = {};
+  if (docType) where.docType = docType;
+  if (industry) where.industry = industry;
+  if (customerId) where.CustomerId = customerId;
+  if (q) where[Op.or] = [{ title: { [Op.like]: `%${q}%` } }, { summary: { [Op.like]: `%${q}%` } }, { fileName: { [Op.like]: `%${q}%` } }];
+  return plain(await Document.findAll({ where, order: [['createdAt', 'DESC']], limit, attributes: { exclude: ['extraction'] }, include: [Customer, Site] }));
+}
+
+export async function dashboard() {
+  const [docs, review, offers, contracts, differing, obligations] = await Promise.all([
+    Document.count(), Document.count({ where: { status: { [Op.in]: ['review', 'failed'] } } }),
+    Contract.count({ where: { kind: 'offer', status: 'offered' } }), Contract.count({ where: { kind: 'contract', status: 'active' } }),
+    Invoice.count({ where: { verificationStatus: 'differs' } }), upcomingObligations(60),
+  ]);
+  return { docs, review, offers, contracts, differing, obligations: obligations.slice(0, 10), renewals: await renewals({ horizonDays: 365 }) };
+}
+
+const monthIn = (m, s, e) => s && e && m >= String(s).slice(0, 7) && m <= String(e).slice(0, 7);
+const monthsSpan = (s, e) => {
+  if (!s || !e) return 1;
+  const a = new Date(s); const b = new Date(e);
+  return (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth() + 1;
+};

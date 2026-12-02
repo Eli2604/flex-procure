@@ -1,0 +1,189 @@
+// Sequelize models. Own database (contracts) on its own MariaDB container, so
+// this service can never take the EMS boot down with a schema change, and EMS
+// `sync()` never sees these tables. Every multi-column index is named
+// explicitly (MariaDB's 64-char identifier limit — same rule as EMS).
+
+import { Sequelize, DataTypes } from 'sequelize';
+import { config } from '../config.js';
+
+export const sequelize = config.db.dialect === 'sqlite'
+  ? new Sequelize({ dialect: 'sqlite', storage: `${config.dataDir}/contracts.sqlite`, logging: false })
+  : new Sequelize(config.db.name, config.db.user, config.db.password, {
+    host: config.db.host, port: config.db.port, dialect: 'mariadb', logging: false,
+    dialectOptions: { connectTimeout: 10000 }, pool: { max: 5 },
+  });
+
+const { STRING, TEXT, JSON: JSONT, DATEONLY, DATE, BOOLEAN, INTEGER, DECIMAL, FLOAT, ENUM } = DataTypes;
+const id = { type: INTEGER, autoIncrement: true, primaryKey: true };
+// DECIMAL comes back from mariadb as a string; money columns read as numbers.
+const m =(field) => ({ type: DECIMAL(14, 2), get() { const v = this.getDataValue(field); return v == null ? null : Number(v); } });
+
+export const Customer = sequelize.define('Customer', {
+  id,
+  name: { type: STRING(200), allowNull: false },
+  emsCustomerId: { type: INTEGER, unique: true },
+  folder: { type: STRING(300) }, // Nextcloud folder name under NEXTCLOUD_ROOT
+  vatNumber: STRING(40),
+});
+
+export const Site = sequelize.define('Site', {
+  id,
+  name: { type: STRING(200), allowNull: false },
+  emsSiteId: { type: INTEGER, unique: true },
+  address: STRING(300),
+  eanCodes: { type: JSONT, defaultValue: [] },
+  weatherSensitivity: { type: JSONT, defaultValue: {} }, // { gas: 0.8, electricity: 0.15 }
+});
+
+export const Supplier = sequelize.define('Supplier', {
+  id,
+  name: { type: STRING(200), allowNull: false, unique: true },
+  vatNumber: STRING(40),
+  industries: { type: JSONT, defaultValue: [] },
+});
+
+export const Document = sequelize.define('Document', {
+  id,
+  sha256: { type: STRING(64), unique: true, allowNull: false },
+  fileName: STRING(300),
+  mime: STRING(100),
+  size: INTEGER,
+  source: { type: ENUM('nextcloud', 'upload', 'email', 'api'), defaultValue: 'nextcloud' },
+  sourcePath: STRING(600),
+  storedPath: STRING(600),
+  status: { type: ENUM('queued', 'processing', 'extracted', 'review', 'failed'), defaultValue: 'queued' },
+  docType: STRING(40),
+  industry: STRING(40),
+  confidence: FLOAT,
+  title: STRING(300),
+  summary: TEXT,
+  documentDate: DATEONLY,
+  extraction: JSONT,
+  error: TEXT,
+  model: STRING(60),
+  reviewedBy: STRING(120),
+}, { indexes: [{ name: 'doc_type_ind_idx', fields: ['docType', 'industry'] }] });
+
+/** Contracts AND offers: same terms, different status. */
+export const Contract = sequelize.define('Contract', {
+  id,
+  kind: { type: ENUM('offer', 'contract'), allowNull: false },
+  status: { type: ENUM('offered', 'accepted', 'declined', 'expired', 'active', 'ended'), defaultValue: 'offered' },
+  utility: STRING(40),
+  supplierName: STRING(200),
+  reference: STRING(120),
+  offeredAt: DATEONLY, validUntil: DATEONLY, signedAt: DATEONLY,
+  startDate: DATEONLY, endDate: DATEONLY,
+  autoRenewal: BOOLEAN, noticePeriodDays: INTEGER,
+  terms: JSONT, // full ContractTerms extraction
+  riskScore: INTEGER, riskLevel: STRING(10), riskFactors: JSONT,
+}, { indexes: [{ name: 'contract_site_util_idx', fields: ['SiteId', 'utility', 'kind'] }] });
+
+export const Invoice = sequelize.define('Invoice', {
+  id,
+  number: STRING(80),
+  utility: STRING(40),
+  supplierName: STRING(200),
+  issuedAt: DATEONLY, dueAt: DATEONLY, periodStart: DATEONLY, periodEnd: DATEONLY,
+  totalExclVat: m('totalExclVat'), vatAmount: m('vatAmount'), totalInclVat: m('totalInclVat'),
+  advancesDeducted: m('advancesDeducted'),
+  lines: JSONT,
+  verification: JSONT,
+  verificationStatus: { type: STRING(20), defaultValue: 'pending' },
+  disputed: { type: BOOLEAN, defaultValue: false },
+}, { indexes: [{ name: 'invoice_supplier_no_uq', unique: true, fields: ['supplierName', 'number'] }] });
+
+export const Advance = sequelize.define('Advance', {
+  id, utility: STRING(40), supplierName: STRING(200),
+  periodStart: DATEONLY, periodEnd: DATEONLY, amount: m('amount'), frequency: STRING(20), dueAt: DATEONLY,
+});
+
+export const Asset = sequelize.define('Asset', {
+  id, assetType: STRING(60), brand: STRING(120), model: STRING(120), serialNumber: STRING(120),
+  ratedPowerKW: FLOAT, capacityKWh: FLOAT, installedAt: DATEONLY, warrantyEnd: DATEONLY, specs: JSONT,
+}, { indexes: [{ name: 'asset_brand_serial_idx', fields: ['brand', 'serialNumber'] }] });
+
+export const Receipt = sequelize.define('Receipt', {
+  id, vendor: STRING(200), purchasedAt: DATEONLY, items: JSONT, totalInclVat: m('totalInclVat'),
+});
+
+export const BankTransaction = sequelize.define('BankTransaction', {
+  id, iban: STRING(40), date: DATEONLY, counterparty: STRING(200), description: STRING(500),
+  amount: m('amount'), reference: STRING(120), source: { type: ENUM('document', 'psd2'), defaultValue: 'document' },
+  matchedInvoiceId: INTEGER, matchedAdvanceId: INTEGER,
+}, { indexes: [{ name: 'banktx_dedupe_uq', unique: true, fields: ['iban', 'date', 'amount', 'reference'] }] });
+
+/** Monthly budget line per site × utility. */
+export const BudgetLine = sequelize.define('BudgetLine', {
+  id, utility: { type: STRING(40), allowNull: false }, month: { type: STRING(7), allowNull: false },
+  volume: FLOAT, price: FLOAT, source: { type: ENUM('manual', 'simulation'), defaultValue: 'manual' },
+}, { indexes: [{ name: 'budget_site_util_month_uq', unique: true, fields: ['SiteId', 'utility', 'month'] }] });
+
+export const Hedge = sequelize.define('Hedge', {
+  id, utility: STRING(40), product: STRING(40), deliveryStart: DATEONLY, deliveryEnd: DATEONLY,
+  volumeMWh: FLOAT, price: FLOAT, fixedAt: DATEONLY,
+});
+
+export const Obligation = sequelize.define('Obligation', {
+  id, kind: STRING(30), dueDate: DATEONLY, title: STRING(300), roles: JSONT,
+  done: { type: BOOLEAN, defaultValue: false }, overdueNotified: { type: BOOLEAN, defaultValue: false },
+  lastReminderDays: INTEGER,
+}, { indexes: [{ name: 'oblig_due_done_idx', fields: ['dueDate', 'done'] }] });
+
+export const Dispute = sequelize.define('Dispute', {
+  id, openedAt: DATEONLY, resolvedAt: DATEONLY, amount: m('amount'), outcome: STRING(40), notes: TEXT,
+});
+
+export const AppUser = sequelize.define('AppUser', {
+  id,
+  email: { type: STRING(200), unique: true, allowNull: false },
+  name: STRING(200),
+  passwordHash: STRING(200),
+  roles: { type: JSONT, defaultValue: [] }, // procurement | commercial | finance | technical | admin
+  channels: { type: JSONT, defaultValue: { email: true, inapp: true, ems: true } },
+  docTypes: { type: JSONT, defaultValue: null }, // null = role defaults
+  customerIds: { type: JSONT, defaultValue: null }, // null = all
+});
+
+export const Notification = sequelize.define('Notification', {
+  id, kind: STRING(40), title: STRING(300), body: TEXT, href: STRING(500),
+  severity: { type: ENUM('info', 'warning', 'critical'), defaultValue: 'info' },
+  readAt: DATE, dedupeKey: { type: STRING(190), unique: true },
+});
+
+// Associations
+Customer.hasMany(Site); Site.belongsTo(Customer);
+for (const M of [Document, Contract, Invoice, Advance, Asset, Receipt, BudgetLine, Hedge, Obligation]) {
+  M.belongsTo(Site); Site.hasMany(M);
+}
+for (const M of [Document]) { M.belongsTo(Customer); Customer.hasMany(M); }
+Contract.belongsTo(Supplier); Invoice.belongsTo(Supplier); Supplier.hasMany(Contract); Supplier.hasMany(Invoice);
+Contract.belongsTo(Document); Invoice.belongsTo(Document); Advance.belongsTo(Document); Asset.belongsTo(Document); Receipt.belongsTo(Document);
+Invoice.belongsTo(Contract); Contract.hasMany(Invoice);
+Obligation.belongsTo(Contract); Contract.hasMany(Obligation);
+Dispute.belongsTo(Invoice); Invoice.hasMany(Dispute); Dispute.belongsTo(Supplier);
+Notification.belongsTo(AppUser); AppUser.hasMany(Notification);
+Asset.belongsTo(Contract, { as: 'guarantee' });
+
+/**
+ * Only ONE role owns the schema (web): three containers running sync() at the
+ * same instant race on CREATE INDEX and one of them dies on "Duplicate key".
+ * The others wait until the last table the sync creates exists.
+ */
+export async function initDb({ owner = true, retries = 20 } = {}) {
+  for (let i = 1; ; i++) {
+    try {
+      await sequelize.authenticate();
+      if (owner) await sequelize.sync({ alter: process.env.CONTRACTS_DB_ALTER === '1' });
+      else {
+        const tables = (await sequelize.getQueryInterface().showAllTables()).map((t) => (typeof t === 'string' ? t : t.tableName));
+        if (!tables.includes('Notifications')) throw new Error('schema not created yet (web owns it)');
+      }
+      return;
+    } catch (e) {
+      if (i >= retries) throw e;
+      console.warn(`[db] not ready (${e.message}); retry ${i}/${retries}`);
+      await new Promise((r) => setTimeout(r, 3000 * i));
+    }
+  }
+}

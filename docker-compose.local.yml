@@ -1,0 +1,15 @@
+# Local run without an EMS stack: builds the image and creates the `ems`
+# network itself instead of joining an external one.
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml --env-file .env.local up -d --build
+services:
+  contracts:
+    build: .
+    image: ems-contracts:local
+  contracts-worker:
+    image: ems-contracts:local
+  contracts-mcp:
+    image: ems-contracts:local
+networks:
+  ems:
+    name: ems-contracts-local-ems
+    external: false

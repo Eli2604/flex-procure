@@ -1,0 +1,140 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { costOf, energyPricePerMWh, indexedShare } from '../src/domain/pricing.js';
+import { scoreContractRisk } from '../src/domain/risk.js';
+import { compareOffers, offersForPeriod } from '../src/domain/offers.js';
+import { deriveObligations, dueReminders, renewalTimeframe } from '../src/domain/obligations.js';
+import { verifyInvoice } from '../src/domain/invoices.js';
+import { monthVariance, budgetSummary, suggestAdvance } from '../src/domain/budget.js';
+import { supplierScorecard } from '../src/domain/suppliers.js';
+import { recommendProcurement } from '../src/domain/recommendations.js';
+import { resolveRecipients } from '../src/notify/index.js';
+
+const fixed = (p) => ({ name: 'Energy', kind: 'fixed', unit: 'EUR/MWh', unitPrice: p });
+const indexed = (coef, adder, unit = 'EUR/MWh') => ({ name: 'Energy', kind: 'indexed', unit, index: 'EPEX_DA', coefficient: coef, adder });
+
+test('pricing: fixed, indexed and kWh-unit adders normalise to EUR/MWh', () => {
+  assert.equal(energyPricePerMWh(fixed(100)), 100);
+  assert.equal(energyPricePerMWh(indexed(1, 5), { EPEX_DA: 80 }), 85);
+  // 0.1 × index(c€/kWh-ish) + 0.012 EUR/kWh adder → adder becomes 12 EUR/MWh
+  assert.equal(energyPricePerMWh(indexed(1, 0.012, 'EUR/kWh'), { EPEX_DA: 80 }), 92);
+  assert.equal(energyPricePerMWh(indexed(1, 5), {}), null, 'missing index → cannot price, not zero');
+});
+
+test('pricing: costOf sums energy, monthly, capacity and percentage surcharges', () => {
+  const r = costOf([
+    fixed(100),
+    { name: 'Fee', unit: 'EUR/month', unitPrice: 10 },
+    { name: 'Cap', unit: 'EUR/kVA/year', unitPrice: 2 },
+    { name: 'Balancing', unit: '%', unitPrice: 1 },
+  ], { volumeMWh: 50, months: 12, capacityKVA: 100 });
+  // 5000 + 120 + 200 = 5320 ; +1% = 5373.2
+  assert.equal(r.total, 5373.2);
+  assert.equal(r.unpriced.length, 0);
+  assert.equal(indexedShare([fixed(1), { ...indexed(1, 0), volumeShare: 1 }]), 0.5);
+});
+
+test('risk: tacit renewal close to notice deadline and indexed exposure score high', () => {
+  const now = '2026-12-01';
+  const c = { supplier: 'X', priceComponents: [indexed(1, 5)], autoRenewal: true, endDate: '2027-03-01', noticePeriodDays: 60, takeOrPay: true, volumeTolerancePct: 5, unilateralPriceChange: true };
+  const r = scoreContractRisk(c, { now, marketVolatility: 0.5 });
+  assert.ok(r.score >= 60, `score ${r.score}`);
+  assert.equal(r.level, 'high');
+  assert.ok(r.factors.some((f) => f.key === 'renewal_due'));
+  const safe = scoreContractRisk({ supplier: 'Y', priceComponents: [fixed(90)], startDate: '2026-01-01', endDate: '2027-12-31', autoRenewal: false }, { now });
+  assert.equal(safe.level, 'low');
+});
+
+test('offers: cheapest low-risk offer wins; unpriced offer gets no price credit', () => {
+  const base = { startDate: '2027-01-01', endDate: '2027-12-31', autoRenewal: false, supplier: '' };
+  const offers = [
+    { ...base, id: 1, supplier: 'A', priceComponents: [fixed(95)], offeredAt: '2026-10-01' },
+    { ...base, id: 2, supplier: 'B', priceComponents: [fixed(110)], offeredAt: '2026-10-15' },
+    { ...base, id: 3, supplier: 'C', priceComponents: [indexed(1, 4)], offeredAt: '2026-11-01' }, // index missing
+  ];
+  const r = compareOffers(offers, { volumeMWhPerYear: 100, now: '2026-12-01' });
+  assert.equal(r.best.supplier, 'A');
+  assert.equal(r.spread, 1500);
+  const c = r.rows.find((x) => x.id === 3);
+  assert.equal(c.scores.price, 0);
+  assert.deepEqual(c.unpriced, ['Energy']);
+  const withIdx = compareOffers(offers, { volumeMWhPerYear: 100, indices: { EPEX_DA: 80 } });
+  assert.equal(withIdx.rows.find((x) => x.id === 3).annualCost, 8400);
+  assert.equal(offersForPeriod(offers, '2027-06-01', '2027-06-30').length, 3);
+  assert.equal(offersForPeriod(offers, '2028-06-01', '2028-06-30').length, 0);
+});
+
+test('obligations: notice deadline derived and reminders fire on schedule', () => {
+  const o = deriveObligations({ id: 7, supplier: 'Engie', endDate: '2027-12-31', noticePeriodDays: 90, autoRenewal: true });
+  const notice = o.find((x) => x.kind === 'notice_deadline');
+  assert.equal(notice.dueDate, '2027-10-02');
+  assert.ok(o.some((x) => x.kind === 'renewal_window'));
+  const fired = dueReminders([{ ...notice, id: 1 }], new Date('2027-09-02T10:00:00Z'));
+  assert.equal(fired[0].daysLeft, 30);
+  assert.equal(dueReminders([{ ...notice, id: 1 }], new Date('2027-09-03')).length, 0);
+  const r = renewalTimeframe([{ id: 1, supplier: 'E', endDate: '2027-06-30', noticePeriodDays: 30 }], new Date('2027-01-01'));
+  assert.equal(r[0].daysToNotice, 150);
+});
+
+test('invoice verification: volume, price, arithmetic and overlap findings', () => {
+  const inv = {
+    id: 2, periodStart: '2026-10-01', periodEnd: '2026-10-31',
+    lines: [
+      { description: 'Energy', category: 'energy', quantity: 41200, unit: 'kWh', unitPrice: 0.1, amount: 4120 },
+      { description: 'Fixed fee', category: 'fees', quantity: 1, unitPrice: 10, amount: 12 },
+    ],
+    totalExclVat: 4132,
+  };
+  const r = verifyInvoice(inv, {
+    measuredMWh: 38.9, contractComponents: [fixed(95)], indices: {},
+    previousInvoices: [{ id: 1, periodStart: '2026-10-15', periodEnd: '2026-11-15' }],
+  });
+  assert.equal(r.status, 'differs');
+  const energy = r.lines[0];
+  assert.deepEqual(energy.issues.map((i) => i.code).sort(), ['price', 'volume']);
+  assert.equal(energy.issues.find((i) => i.code === 'volume').delta, 230); // 2.3 MWh × 100 €/MWh
+  assert.equal(r.lines[1].issues[0].code, 'arithmetic');
+  assert.ok(r.findings.some((f) => f.code === 'overlap'));
+  const ok = verifyInvoice({ lines: [{ category: 'energy', quantity: 10, unit: 'MWh', unitPrice: 95, amount: 950 }], totalExclVat: 950 }, { measuredMWh: 10, contractComponents: [fixed(95)] });
+  assert.equal(ok.status, 'ok');
+});
+
+test('budget: price and volume effects add up to the variance', () => {
+  const input = {
+    month: '2026-01', utility: 'gas', budget: { volume: 100, price: 40 }, advance: { amount: 4500 },
+    actual: { volume: 120, price: 45 }, hedge: { volume: 60, price: 38 }, degreeDays: { actual: 400, normal: 350 }, weatherSensitivity: 0.8,
+  };
+  const m = monthVariance(input);
+  assert.equal(m.variance, 1400);
+  const sum = m.effects.weather + m.effects.usage + m.effects.market + m.effects.hedge;
+  assert.ok(Math.abs(sum - m.variance) < 0.02, `effects ${sum} vs ${m.variance}`);
+  assert.ok(m.effects.weather > 0, 'colder month → positive weather effect');
+  assert.equal(m.advanceGap, -900);
+  const s = budgetSummary([input, { ...input, month: '2026-02' }]);
+  assert.equal(s.totals.variance, 2800);
+  assert.equal(suggestAdvance(s, 30000, 10), 3180);
+});
+
+test('supplier scorecard and recommendation basics', () => {
+  const s = supplierScorecard('A', { invoices: [{ verification: { status: 'ok' } }, { verification: { status: 'differs', impact: 120 } }] });
+  assert.equal(s.metrics.invoiceAccuracy, 50);
+  assert.equal(s.metrics.overbilledEur, 120);
+  const r = recommendProcurement({
+    now: '2026-12-01', market: { volatility: 0.5, trend30dPct: 8, forwardCurve: [{ product: 'CAL-27', price: 90 }, { product: 'CAL-29', price: 70 }] },
+    site: { annualMWh: 500, flexibleSharePct: 10 }, investments: [{ kind: 'pv', annualMWhDelta: -120 }],
+    contract: { id: 1, supplier: 'E', endDate: '2027-02-28', noticePeriodDays: 60, autoRenewal: true },
+  });
+  assert.equal(r.futureAnnualMWh, 380);
+  assert.equal(r.recommendations[0].priority, 'high');
+  assert.ok(r.recommendations.some((x) => /tenor/.test(x.action)));
+});
+
+test('notification routing honours roles, doc-type filters and customer scope', () => {
+  const users = [
+    { id: 1, roles: ['procurement'] }, { id: 2, roles: ['finance'] }, { id: 3, roles: ['commercial'], customerIds: [9] },
+    { id: 4, roles: ['admin'], channels: { email: false } }, { id: 5, roles: ['procurement'], docTypes: ['invoice'] },
+  ];
+  const ids = resolveRecipients(users, { kind: 'offer', customerId: 5 }).map((r) => r.user.id);
+  assert.deepEqual(ids, [1, 4]);
+  assert.equal(resolveRecipients(users, { kind: 'offer' }).find((r) => r.user.id === 4).channels.email, false);
+});
