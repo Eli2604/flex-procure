@@ -1,3 +1,4 @@
+import { scopeFromQuery, scopeWhere } from '../services/scope.js';
 import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs/promises';
@@ -53,12 +54,15 @@ export function createApp() {
   r.use('/api', requireUser);
 
   // ── dashboard / documents ──
-  r.get('/api/dashboard', wrap(async (_req, res) => res.json(await insights.dashboard())));
+  // Every list below takes the left-panel scope: ?site= | ?customer=, and ?utility=.
+  const scopeOf = (req) => scopeFromQuery((k) => q(req, k));
+  r.get('/api/dashboard', wrap(async (req, res) => res.json(await insights.dashboard(scopeOf(req)))));
   r.get('/api/documents', wrap(async (req, res) => res.json(await insights.searchDocuments({
-    q: q(req, 'q'), docType: q(req, 'type'), industry: q(req, 'industry'), customerId: int(q(req, 'customer')), limit: Math.min(200, int(q(req, 'limit')) || 50),
+    q: q(req, 'q'), docType: q(req, 'type'), industry: q(req, 'industry'), ...scopeOf(req), limit: Math.min(200, int(q(req, 'limit')) || 50),
   }))));
-  r.get('/api/documents/counts', wrap(async (_req, res) => {
-    const rows = await Document.findAll({ attributes: ['docType', [sequelize.fn('COUNT', sequelize.col('id')), 'n']], group: ['docType'], raw: true });
+  r.get('/api/documents/counts', wrap(async (req, res) => {
+    const where = await scopeWhere(scopeOf(req), { utilityField: 'industry', customerField: 'CustomerId' });
+    const rows = await Document.findAll({ where, attributes: ['docType', [sequelize.fn('COUNT', sequelize.col('id')), 'n']], group: ['docType'], raw: true });
     res.json(Object.fromEntries(rows.map((r) => [r.docType || 'unclassified', Number(r.n)])));
   }));
   r.get('/api/documents/:id', wrap(async (req, res) => {
@@ -138,8 +142,12 @@ export function createApp() {
   r.post('/api/hedges', requireRole('procurement'), wrap(async (req, res) => res.status(201).json(await Hedge.create({ ...req.body, SiteId: req.body.siteId }))));
 
   // ── invoices ──
+  r.get('/api/invoices/counts', wrap(async (req, res) => {
+    const rows = await Invoice.findAll({ where: await scopeWhere(scopeOf(req)), attributes: ['verificationStatus', [sequelize.fn('COUNT', sequelize.col('id')), 'n']], group: ['verificationStatus'], raw: true });
+    res.json(Object.fromEntries(rows.map((r) => [r.verificationStatus || 'pending', Number(r.n)])));
+  }));
   r.get('/api/invoices', wrap(async (req, res) => res.json(await Invoice.findAll({
-    where: { ...(q(req, 'status') ? { verificationStatus: q(req, 'status') } : {}), ...(q(req, 'site') ? { SiteId: int(q(req, 'site')) } : {}) },
+    where: { ...(q(req, 'status') ? { verificationStatus: q(req, 'status') } : {}), ...(await scopeWhere(scopeOf(req))) },
     include: [Site], order: [['periodEnd', 'DESC']], limit: 200,
   }))));
   r.get('/api/invoices/:id', wrap(async (req, res) => {
@@ -158,10 +166,10 @@ export function createApp() {
   }));
 
   // ── renewals / obligations / suppliers / recommendations / assets ──
-  r.get('/api/renewals', wrap(async (req, res) => res.json(await insights.renewals({ horizonDays: int(q(req, 'days')) || 365, siteId: int(q(req, 'site')) }))));
-  r.get('/api/obligations', wrap(async (req, res) => res.json(await insights.upcomingObligations(int(q(req, 'days')) || 90))));
+  r.get('/api/renewals', wrap(async (req, res) => res.json(await insights.renewals({ horizonDays: int(q(req, 'days')) || 365, ...scopeOf(req) }))));
+  r.get('/api/obligations', wrap(async (req, res) => res.json(await insights.upcomingObligations(int(q(req, 'days')) || 90, scopeOf(req)))));
   r.post('/api/obligations/:id/done', wrap(async (req, res) => { await Obligation.update({ done: true }, { where: { id: req.params.id } }); res.json({ ok: true }); }));
-  r.get('/api/suppliers', wrap(async (_req, res) => res.json(await insights.supplierScorecards())));
+  r.get('/api/suppliers', wrap(async (req, res) => res.json(await insights.supplierScorecards(scopeOf(req)))));
   r.get('/api/recommendations', wrap(async (req, res) => res.json(await insights.recommendation({ siteId: int(q(req, 'site')), utility: q(req, 'utility', 'electricity') }))));
   r.get('/api/assets', wrap(async (req, res) => res.json(await Asset.findAll({ where: q(req, 'site') ? { SiteId: int(q(req, 'site')) } : {}, include: [Site] }))));
   r.get('/api/sites', wrap(async (_req, res) => res.json(await Site.findAll({ include: [Customer], order: [['name', 'ASC']] }))));

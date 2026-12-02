@@ -50,6 +50,17 @@
     <symbol id="cat-truck" viewBox="0 0 24 24"><path d="M2 6h12v10H2zM14 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
     <symbol id="cat-tool" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8 6.2 21l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></symbol>
     <symbol id="cat-leaf" viewBox="0 0 24 24"><path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15M5 19l7-7"/></symbol>
+    <!-- Utility icons (#u-<utility>) for the scope panel -->
+    <symbol id="u-all" viewBox="0 0 24 24"><circle cx="7" cy="7" r="3"/><circle cx="17" cy="7" r="3"/><circle cx="7" cy="17" r="3"/><circle cx="17" cy="17" r="3"/></symbol>
+    <symbol id="u-electricity" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+    <symbol id="u-gas" viewBox="0 0 24 24"><path d="M12 22a7 7 0 0 0 7-7c0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-4-3 3-5 5-5 8a7 7 0 0 0 7 7z"/></symbol>
+    <symbol id="u-water" viewBox="0 0 24 24"><path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z"/></symbol>
+    <symbol id="u-heat" viewBox="0 0 24 24"><path d="M14 14.8V4a2 2 0 0 0-4 0v10.8a4 4 0 1 0 4 0z"/><path d="M12 9v8"/></symbol>
+    <symbol id="u-telecom" viewBox="0 0 24 24"><path d="M12 12v9M8.5 21h7M8 8.5a5.5 5.5 0 0 1 8 0M5.2 5.7a9.5 9.5 0 0 1 13.6 0"/><circle cx="12" cy="11.5" r="1"/></symbol>
+    <symbol id="u-insurance" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/></symbol>
+    <symbol id="u-maintenance" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8 6.2 21l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></symbol>
+    <symbol id="i-site" viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5"/><path d="M12 12v9M8.5 15.5 12 12l3.5 3.5"/></symbol>
     <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/><circle cx="12" cy="12" r="7"/></symbol>
     <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></symbol>
@@ -59,16 +70,13 @@
 
 <aside class="side" id="side" aria-label="Main navigation">
   <a class="brand" href="#/" title="FleX Procure"><img src="icon.svg" alt=""><span class="label">Fle<span class="x">X</span> <span class="product">Procure</span></span></a>
-  <nav id="nav">
-    <a href="#/" title="Overview"><svg><use href="#i-overview"/></svg><span class="label">Overview</span></a>
-    <a href="#/documents" title="Documents"><svg><use href="#i-documents"/></svg><span class="label">Documents</span></a>
-    <a href="#/offers" title="Offers"><svg><use href="#i-offers"/></svg><span class="label">Offers</span></a>
-    <a href="#/budget" title="Budget"><svg><use href="#i-budget"/></svg><span class="label">Budget</span></a>
-    <a href="#/invoices" title="Invoices"><svg><use href="#i-invoices"/></svg><span class="label">Invoices</span></a>
-    <a href="#/renewals" title="Renewals"><svg><use href="#i-renewals"/></svg><span class="label">Renewals</span></a>
-    <a href="#/suppliers" title="Suppliers"><svg><use href="#i-suppliers"/></svg><span class="label">Suppliers</span></a>
-    <a href="#/recommendations" title="Advice"><svg><use href="#i-advice"/></svg><span class="label">Advice</span></a>
-  </nav>
+  <!-- The SCOPE every page shows: one utility and one site / customer. Filled by app.js. -->
+  <div class="scope" id="scope" aria-label="Scope">
+    <div class="scope-head label">Utility</div>
+    <nav id="utilNav" aria-label="Utility"></nav>
+    <div class="scope-head label">Sites</div>
+    <nav id="siteNav" aria-label="Customer and site"></nav>
+  </div>
   <div class="side-foot">
     <a href="#/notifications" class="notif" title="Notifications"><svg><use href="#i-bell"/></svg><span class="label">Notifications</span><span id="unread"></span></a>
     <a href="#/settings" title="Settings"><svg><use href="#i-settings"/></svg><span class="label">Settings</span></a>
@@ -76,7 +84,22 @@
     <button type="button" id="sideToggle" class="side-toggle" title="Collapse sidebar" aria-expanded="true"><svg><use href="#i-collapse"/></svg><span class="label">Collapse</span></button>
   </div>
 </aside>
-<main id="view"></main>
+<main>
+  <header class="pagehead" id="pagehead">
+    <div class="crumb" id="crumb"></div>
+    <nav class="tabs" id="nav" aria-label="Pages">
+      <a data-page="" href="#/"><svg><use href="#i-overview"/></svg>Overview</a>
+      <a data-page="documents" href="#/documents"><svg><use href="#i-documents"/></svg>Documents</a>
+      <a data-page="offers" href="#/offers"><svg><use href="#i-offers"/></svg>Offers</a>
+      <a data-page="budget" href="#/budget"><svg><use href="#i-budget"/></svg>Budget</a>
+      <a data-page="invoices" href="#/invoices"><svg><use href="#i-invoices"/></svg>Invoices</a>
+      <a data-page="renewals" href="#/renewals"><svg><use href="#i-renewals"/></svg>Renewals</a>
+      <a data-page="suppliers" href="#/suppliers"><svg><use href="#i-suppliers"/></svg>Suppliers</a>
+      <a data-page="recommendations" href="#/recommendations"><svg><use href="#i-advice"/></svg>Advice</a>
+    </nav>
+  </header>
+  <div id="view"></div>
+</main>
 <script type="module" src="app.js"></script>
 </body>
 </html>

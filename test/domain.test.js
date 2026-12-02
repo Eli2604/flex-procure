@@ -162,3 +162,25 @@ test('budget: the volume view adds up and splits weather from usage', () => {
   const s = budgetSummary([{ month: '2026-01', budget: { volume: 100, price: 40 }, actual: { volume: 120, price: 45 } }, { month: '2026-02', budget: { volume: 80, price: 40 }, actual: { volume: 70, price: 45 } }]);
   assert.equal(s.volumeTotals.variance, 10);
 });
+
+test('budget: no budget means no variance, not "everything is variance"', () => {
+  const m = monthVariance({ month: '2026-10', utility: 'electricity', actual: { volume: 0.04, price: 1731 } });
+  assert.equal(m.budget, null);
+  assert.equal(m.variance, null);
+  assert.equal(m.effects.market, null);
+  assert.equal(m.actual, 69.24);
+  assert.equal(m.volume.actual, 0.04); // 40 kWh survives rounding
+  const s = budgetSummary([{ month: '2026-10', actual: { volume: 0.04, price: 1731 } }]);
+  assert.equal(s.totals.hasBudget, false);
+  assert.equal(s.totals.variance, null);
+  assert.equal(s.totals.actual, 69.24);
+});
+
+test('budget: the volume view compares against the contracted volume and its tolerance', () => {
+  const m = monthVariance({ month: '2026-01', budget: { volume: 100, price: 40 }, actual: { volume: 130, price: 40 }, contracted: { volume: 110, tolerancePct: 10 } });
+  assert.equal(m.volume.reference, 'contracted');
+  assert.equal(m.volume.contracted, 110);
+  assert.equal(m.volume.variance, 20);
+  assert.ok(m.volume.explanation.some((x) => /tolerance/.test(x)));
+  assert.equal(m.variance, 1200); // the € view still compares against the budget
+});

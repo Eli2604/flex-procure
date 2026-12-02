@@ -1,6 +1,7 @@
 // Read models for the screens, the JSON API and the MCP tools. One function per
 // question, so the three surfaces cannot drift apart.
 
+import { scopeWhere } from './scope.js';
 import { Op } from 'sequelize';
 import {
   Contract, Invoice, Advance, BudgetLine, Hedge, Site, Customer, Supplier, Dispute, Obligation, Document,
@@ -49,12 +50,14 @@ export async function offerComparison({ siteId, utility = 'electricity', periodS
 export async function budget({ siteId, utility = 'electricity', year = new Date().getUTCFullYear() }) {
   const site = await Site.findByPk(siteId);
   const from = `${year}-01`; const to = `${year}-12`;
-  const [lines, advances, hedges, actuals, dd] = await Promise.all([
+  const [lines, advances, hedges, actuals, dd, contracts] = await Promise.all([
     BudgetLine.findAll({ where: { SiteId: siteId, utility, month: { [Op.between]: [from, to] } } }),
     Advance.findAll({ where: { SiteId: siteId, utility } }),
     Hedge.findAll({ where: { SiteId: siteId, utility } }),
     site?.emsSiteId ? ems.monthlyEnergy(site.emsSiteId, from, to) : null,
     site?.emsSiteId ? ems.degreeDays(site.emsSiteId, from, to) : null,
+    // Signed contracts (not offers) for this site and utility: their volume is what is "contracted".
+    Contract.findAll({ where: { SiteId: siteId, utility, kind: 'contract', status: { [Op.ne]: 'cancelled' } } }),
   ]);
   const invoiceMonths = await invoiceActuals(siteId, utility, year);
   const months = [];
@@ -71,7 +74,13 @@ export async function budget({ siteId, utility = 'electricity', year = new Date(
     const hedgeVol = h.reduce((s, x) => s + (x.volumeMWh || 0) / Math.max(1, monthsSpan(x.deliveryStart, x.deliveryEnd)), 0);
     const hedgePrice = hedgeVol ? h.reduce((s, x) => s + (x.price || 0) * (x.volumeMWh || 0), 0) / h.reduce((s, x) => s + (x.volumeMWh || 0), 0) : null;
     const d = dd?.find((x) => x.month === month);
+    const cs = contracts.filter((c) => c.terms?.contractedVolumeMWh && monthIn(month, c.startDate, c.endDate));
+    const contracted = cs.length ? {
+      volume: cs.reduce((sum, c) => sum + Number(c.terms.contractedVolumeMWh) / Math.max(1, monthsSpan(c.startDate, c.endDate)), 0),
+      tolerancePct: cs.find((c) => c.terms.volumeTolerancePct != null)?.terms.volumeTolerancePct ?? null,
+    } : null;
     months.push({
+      contracted,
       month, utility,
       budget: b ? { volume: b.volume, price: b.price, source: b.source } : null,
       advance: { amount: advAmount },
@@ -81,7 +90,7 @@ export async function budget({ siteId, utility = 'electricity', year = new Date(
       weatherSensitivity: site?.weatherSensitivity?.[utility] ?? (utility === 'gas' ? 0.8 : 0.1),
     });
   }
-  return { site: site?.name, utility, year, ...budgetSummary(months.filter((m) => m.budget || m.actual || m.advance.amount)) };
+  return { site: site?.name, utility, year, ...budgetSummary(months.filter((m) => m.budget || m.actual || m.advance.amount || m.contracted)) };
 }
 
 async function invoiceActuals(siteId, utility, year) {
@@ -106,8 +115,13 @@ export async function supplierServiceScores() {
   return Object.fromEntries(cards.filter((c) => c.score != null).map((c) => [c.supplier, c.score]));
 }
 
-export async function supplierScorecards() {
-  const suppliers = await Supplier.findAll({ include: [Invoice, Contract] });
+export async function supplierScorecards(scope = {}) {
+  // Scoped: only the invoices and offers of the chosen site/customer/utility count, and
+  // suppliers with nothing in scope drop out.
+  const scoped = scope.siteId || scope.customerId || scope.utility;
+  const [iw, cw] = scoped ? await Promise.all([scopeWhere(scope), scopeWhere(scope)]) : [undefined, undefined];
+  let suppliers = await Supplier.findAll({ include: [{ model: Invoice, where: iw, required: false }, { model: Contract, where: cw, required: false }] });
+  if (scoped) suppliers = suppliers.filter((s) => s.Invoices.length || s.Contracts.length);
   const disputes = plain(await Dispute.findAll());
   return suppliers.map((s) => supplierScorecard(s.name, {
     invoices: s.Invoices.map((i) => ({ verification: i.verification, issuedAt: i.issuedAt, periodEnd: i.periodEnd })),
@@ -116,14 +130,16 @@ export async function supplierScorecards() {
   })).sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
 }
 
-export async function renewals({ horizonDays = 365, siteId } = {}) {
-  const contracts = plain(await Contract.findAll({ where: { kind: 'contract', status: 'active', ...(siteId ? { SiteId: siteId } : {}) } })).map(flatten);
+export async function renewals({ horizonDays = 365, ...scope } = {}) {
+  const contracts = plain(await Contract.findAll({ where: { kind: 'contract', status: 'active', ...(await scopeWhere(scope)) } })).map(flatten);
   return renewalTimeframe(contracts, new Date(), horizonDays);
 }
 
-export async function upcomingObligations(days = 90) {
+export async function upcomingObligations(days = 90, scope = {}) {
   const until = new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
-  return plain(await Obligation.findAll({ where: { done: false, dueDate: { [Op.lte]: until } }, order: [['dueDate', 'ASC']], include: [Contract, Site] }));
+  const where = { done: false, dueDate: { [Op.lte]: until }, ...(await scopeWhere(scope, { utilityField: null })) };
+  if (scope.utility) where['$Contract.utility$'] = scope.utility;
+  return plain(await Obligation.findAll({ where, order: [['dueDate', 'ASC']], include: [Contract, Site] }));
 }
 
 export async function recommendation({ siteId, utility = 'electricity' }) {
@@ -137,22 +153,22 @@ export async function recommendation({ siteId, utility = 'electricity' }) {
   });
 }
 
-export async function searchDocuments({ q, docType, industry, customerId, limit = 25 }) {
-  const where = {};
+export async function searchDocuments({ q, docType, industry, customerId, siteId, utility, limit = 25 }) {
+  const where = await scopeWhere({ siteId, customerId, utility }, { utilityField: 'industry', customerField: 'CustomerId' });
   if (docType) where.docType = docType;
   if (industry) where.industry = industry;
-  if (customerId) where.CustomerId = customerId;
-  if (q) where[Op.or] = [{ title: { [Op.like]: `%${q}%` } }, { summary: { [Op.like]: `%${q}%` } }, { fileName: { [Op.like]: `%${q}%` } }];
+  if (q) where[Op.and] = [{ [Op.or]: [{ title: { [Op.like]: `%${q}%` } }, { summary: { [Op.like]: `%${q}%` } }, { fileName: { [Op.like]: `%${q}%` } }] }];
   return plain(await Document.findAll({ where, order: [['createdAt', 'DESC']], limit, attributes: { exclude: ['extraction'] }, include: [Customer, Site] }));
 }
 
-export async function dashboard() {
+export async function dashboard(scope = {}) {
+  const [dw, w] = await Promise.all([scopeWhere(scope, { utilityField: 'industry', customerField: 'CustomerId' }), scopeWhere(scope)]);
   const [docs, review, offers, contracts, differing, obligations] = await Promise.all([
-    Document.count(), Document.count({ where: { status: { [Op.in]: ['review', 'failed'] } } }),
-    Contract.count({ where: { kind: 'offer', status: 'offered' } }), Contract.count({ where: { kind: 'contract', status: 'active' } }),
-    Invoice.count({ where: { verificationStatus: 'differs' } }), upcomingObligations(60),
+    Document.count({ where: dw }), Document.count({ where: { ...dw, status: { [Op.in]: ['review', 'failed'] } } }),
+    Contract.count({ where: { ...w, kind: 'offer', status: 'offered' } }), Contract.count({ where: { ...w, kind: 'contract', status: 'active' } }),
+    Invoice.count({ where: { ...w, verificationStatus: 'differs' } }), upcomingObligations(60, scope),
   ]);
-  return { docs, review, offers, contracts, differing, obligations: obligations.slice(0, 10), renewals: await renewals({ horizonDays: 365 }) };
+  return { docs, review, offers, contracts, differing, obligations: obligations.slice(0, 10), renewals: await renewals({ horizonDays: 365, ...scope }) };
 }
 
 const monthIn = (m, s, e) => s && e && m >= String(s).slice(0, 7) && m <= String(e).slice(0, 7);

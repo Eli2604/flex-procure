@@ -172,3 +172,44 @@ tr.row-differs td { background: color-mix(in srgb, var(--bad) 6%, var(--card)) !
 @media (max-width: 720px) { .field-row { grid-template-columns: 1fr; } }
 .chip.none:not(.on) { opacity: .6; }
 .card.ems { margin: 0 0 16px; } .card.ems p { margin: 6px 0 0; }
+
+/* ── Scope panel (left): utility + customer/site. Pages are tabs in the main area. ── */
+:root { --side-w: 260px; }
+:root.side-narrow { --side-w: 68px; }
+.scope { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 6px -4px 0; padding: 0 4px; scrollbar-width: thin; }
+.scope-head { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--nav-fg-soft); opacity: .75; padding: 10px 12px 4px; }
+.side .scope nav { display: flex; flex-direction: column; gap: 1px; flex: none; margin: 0; }
+.side .scope a { min-height: 34px; padding: 6px 12px; }
+.side .scope a.on { color: var(--nav-fg); background: var(--nav-hover); box-shadow: inset 3px 0 0 var(--nav-accent); }
+.side .scope a .n { margin-left: auto; font-size: 12px; opacity: .7; }
+.side .scope a.cust { font-weight: 600; color: var(--nav-fg); }
+.side .scope a.site { padding-left: 22px; }
+.side .scope a.site svg { width: 16px; height: 16px; flex-basis: 16px; opacity: .8; }
+.side .scope .find { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; padding: 0 10px; border-radius: var(--radius-sm); background: var(--nav-hover); }
+.side .scope .find input { flex: 1; min-width: 0; border: 0; background: none; color: var(--nav-fg); padding: 7px 0; font: inherit; font-size: 13.5px; outline: none; }
+.side .scope .find input::placeholder { color: var(--nav-fg-soft); }
+.side .scope .find svg { width: 16px; height: 16px; flex-basis: 16px; opacity: .8; }
+/* Narrow: utility icons stay; the site tree collapses to one button showing the current site. */
+.side-narrow .scope-head, .side-narrow .scope .find, .side-narrow .scope a.site, .side-narrow .scope a.cust { display: none; }
+.side-narrow .scope a.site-current { display: flex; }
+.scope a.site-current { display: none; }
+
+.pagehead { position: sticky; top: 0; z-index: 3; background: var(--bg); margin: -24px -28px 18px; padding: 16px 28px 0; border-bottom: 1px solid var(--line); }
+.crumb { font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.crumb b { color: var(--ink); font-family: var(--font-display); font-size: 16px; }
+.crumb a { color: var(--muted); }
+.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; margin-top: 8px; }
+.tabs a { display: inline-flex; align-items: center; gap: 7px; padding: 9px 13px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14px;
+  border-bottom: 3px solid transparent; white-space: nowrap; }
+.tabs a:hover { color: var(--ink); }
+.tabs a.on { color: var(--ink); border-bottom-color: var(--accent); }
+.tabs svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+body.anon .pagehead { display: none; }
+.empty.pick ul { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 720px) {
+  :root { --side-w: 60px; }
+  .scope-head, .scope .find, .scope a.site, .scope a.cust { display: none !important; }
+  .scope a.site-current { display: flex !important; }
+  .pagehead { margin: -16px -16px 14px; padding: 12px 16px 0; }
+  .tabs a svg { display: none; }
+}

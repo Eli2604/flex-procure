@@ -14,14 +14,82 @@ async function api(path, opts = {}) {
   return res.json();
 }
 const qs = () => new URLSearchParams(location.hash.split('?')[1] || '');
-const setQs = (p) => { location.hash = `${location.hash.split('?')[0]}?${new URLSearchParams(Object.entries(p).filter(([, v]) => v !== '' && v != null))}`; };
+const clean = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== '' && v != null));
+
+// ── Scope: the left panel picks a utility and a customer or site; every page shows that
+// slice. It lives in the URL (shareable, back button works) and is remembered per browser.
+const UTILITIES = ['electricity', 'gas', 'water', 'heat', 'telecom', 'insurance', 'maintenance'];
+const SCOPE_KEYS = ['site', 'customer', 'utility'];
+const scopeOf = () => { const p = qs(); return Object.fromEntries(SCOPE_KEYS.map((k) => [k, p.get(k) || ''])); };
+const scopeQs = (extra = {}) => clean({ ...scopeOf(), ...extra }).toString();
+const pageName = () => location.hash.replace(/^#\/?/, '').split('?')[0];
+const link = (page, extra = {}) => `#/${page}?${scopeQs(extra)}`;
+// Detail pages belong to a list; changing the scope from one returns to that list.
+const LIST_OF = { document: 'documents', contract: 'offers', invoice: 'invoices', notifications: '', settings: '' };
+const setQs = (p) => { location.hash = `#/${pageName()}?${clean({ ...scopeOf(), ...p })}`; };
+const utilLabel = (u) => (u ? u[0].toUpperCase() + u.slice(1) : 'All utilities');
 
 let sites = [];
-async function siteSelect(selected, { all = true } = {}) {
-  if (!sites.length) sites = await api('sites');
-  return `<label>Site<select name="site">${all ? `<option value="">All</option>` : ``}${sites.map((s) => `<option value="${s.id}" ${String(s.id) === String(selected) ? 'selected' : ''}>${esc(s.Customer?.name ? `${s.Customer.name} / ` : '')}${esc(s.name)}</option>`).join('')}</select></label>`;
+async function loadSites() { if (!sites.length) sites = await api('sites'); return sites; }
+
+async function drawScope() {
+  await loadSites();
+  const sc = scopeOf();
+  const page = LIST_OF[pageName()] ?? pageName();
+  const to = (patch) => `#/${page}?${clean({ ...sc, ...patch })}`;
+  const ico = (id) => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
+  $('#utilNav').innerHTML = [['', 'All utilities', 'u-all'], ...UTILITIES.map((u) => [u, utilLabel(u), `u-${u}`])]
+    .map(([u, label, icon]) => `<a href="${to({ utility: u })}" class="${sc.utility === u ? 'on' : ''}" title="${esc(label)}">${ico(icon)}<span class="label">${esc(label)}</span></a>`).join('');
+  // Customers with their sites; sites without a customer at the end.
+  const groups = new Map();
+  for (const x of sites) {
+    const key = x.Customer?.id ?? 0;
+    if (!groups.has(key)) groups.set(key, { id: x.Customer?.id, name: x.Customer?.name || 'No customer', sites: [] });
+    groups.get(key).sites.push(x);
+  }
+  const ordered = [...groups.values()].sort((a, b) => (!a.id) - (!b.id) || a.name.localeCompare(b.name));
+  const cur = sites.find((x) => String(x.id) === sc.site);
+  const curCust = sc.customer && ordered.find((g) => String(g.id) === sc.customer);
+  const curName = cur ? cur.name : curCust ? curCust.name : 'All sites';
+  const custLink = (g) => (g.id
+    ? `<a href="${to({ customer: g.id, site: '' })}" class="cust ${sc.customer === String(g.id) && !sc.site ? 'on' : ''}" data-find="${esc(g.name.toLowerCase())}" title="All sites of ${esc(g.name)}"><span class="label">${esc(g.name)}</span><span class="n label">${g.sites.length}</span></a>`
+    : `<div class="scope-head label">${esc(g.name)}</div>`);
+  const siteLink = (g, x) => `<a href="${to({ site: x.id, customer: '' })}" class="site ${sc.site === String(x.id) ? 'on' : ''}" data-find="${esc(`${g.name} ${x.name}`.toLowerCase())}" title="${esc(x.name)}">${ico('i-site')}<span class="label">${esc(x.name)}</span></a>`;
+  $('#siteNav').innerHTML = `
+    <a href="#" class="site-current" id="siteCurrent" title="${esc(curName)} — expand to change">${ico('i-site')}<span class="label">${esc(curName)}</span></a>
+    ${sites.length > 6 ? `<div class="find">${ico('i-search')}<input id="siteFind" type="search" placeholder="Find a site" aria-label="Find a site"></div>` : ''}
+    <a href="${to({ site: '', customer: '' })}" class="cust ${!sc.site && !sc.customer ? 'on' : ''}" data-find="">${ico('u-all')}<span class="label">All sites</span><span class="n label">${sites.length}</span></a>
+    ${ordered.map((g) => custLink(g) + g.sites.map((x) => siteLink(g, x)).join('')).join('')}`;
+  $('#siteCurrent').onclick = (e) => {
+    e.preventDefault();
+    document.documentElement.classList.remove('side-narrow');
+    try { localStorage.setItem('fp.side', 'wide'); } catch { /* not remembered */ }
+    syncToggle(); $('#siteFind')?.focus();
+  };
+  const find = $('#siteFind');
+  if (find) find.oninput = () => { const t = find.value.trim().toLowerCase(); $('#siteNav').querySelectorAll('a.site, a.cust').forEach((a) => { a.hidden = Boolean(t) && !a.dataset.find.includes(t); }); };
+  // The header: where you are, then the pages as tabs carrying the same scope.
+  const custName = cur?.Customer?.name || (curCust ? curCust.name : '');
+  $('#crumb').innerHTML = `${cur && custName ? `<a href="${to({ customer: cur.Customer.id, site: '' })}">${esc(custName)}</a> /` : ''}<b>${esc(curName)}</b> · ${esc(utilLabel(sc.utility))}`;
+  document.querySelectorAll('#nav a').forEach((a) => {
+    a.href = link(a.dataset.page);
+    a.classList.toggle('on', a.dataset.page === page);
+  });
+  try { localStorage.setItem('fp.scope', JSON.stringify(sc)); } catch { /* not remembered */ }
 }
-const utilSelect = (u = 'electricity') => `<label>Utility<select name="utility">${['electricity', 'gas', 'water', 'heat', 'telecom', 'insurance', 'maintenance'].map((x) => `<option ${x === u ? 'selected' : ''}>${x}</option>`).join('')}</select></label>`;
+
+/** Pages that compare on ONE site's volume ask for a site when the scope is wider. */
+async function needSite(title, why) {
+  const sc = scopeOf();
+  if (sc.site) return false;
+  await loadSites();
+  const list = sites.filter((x) => !sc.customer || String(x.Customer?.id) === sc.customer);
+  view.innerHTML = `<h1>${esc(title)}</h1><div class="card empty pick">${esc(why)} Pick one on the left, or here:
+    <ul>${list.map((x) => `<li><a class="chip" href="${link(pageName(), { site: x.id, customer: '' })}">${esc(x.name)}</a></li>`).join('') || '<li class="muted">No sites yet.</li>'}</ul></div>`;
+  return true;
+}
+const utilOr = (dflt = 'electricity') => scopeOf().utility || dflt;
+const utilNote = () => (scopeOf().utility ? '' : '<p class="muted small">Showing electricity — pick a utility on the left for another.</p>');
 function bindFilters(extra = {}) {
   const f = $('.filters');
   f?.addEventListener('change', () => setQs({ ...extra, ...Object.fromEntries(new FormData(f)) }));
@@ -40,11 +108,11 @@ const catTag = (key) => `<span class="cat">${catIcon(key)}${esc(catOf(key)?.labe
 // ── screens ──
 const routes = {
   '': async () => {
-    const d = await api('dashboard');
+    const d = await api(`dashboard?${scopeQs()}`);
     view.innerHTML = `<h1>Overview</h1>
       <div class="grid">
-        ${kpi(d.docs, 'documents')}${kpi(d.review, 'need review', '#/documents?status=review')}${kpi(d.offers, 'open offers', '#/offers')}
-        ${kpi(d.contracts, 'active contracts', '#/renewals')}${kpi(d.differing, 'invoices differ', '#/invoices?status=differs')}
+        ${kpi(d.docs, 'documents', link('documents'))}${kpi(d.review, 'need review', link('documents'))}${kpi(d.offers, 'open offers', link('offers'))}
+        ${kpi(d.contracts, 'active contracts', link('renewals'))}${kpi(d.differing, 'invoices differ', link('invoices', { status: 'differs' }))}
       </div>
       <h2>Deadlines (60 days)</h2>${obligationsTable(d.obligations)}
       <h2>Renewal timeframe</h2>${renewalsTable(d.renewals.slice(0, 8))}`;
@@ -52,7 +120,7 @@ const routes = {
 
   documents: async () => {
     const p = qs();
-    const [docs, counts] = await Promise.all([api(`documents?${p}`), api('documents/counts'), loadCats()]);
+    const [docs, counts] = await Promise.all([api(`documents?${p}`), api(`documents/counts?${scopeQs()}`), loadCats()]);
     const total = Object.values(counts).reduce((s, n) => s + n, 0);
     const chipHref = (type) => `#/documents?${new URLSearchParams([...p.entries()].filter(([k]) => k !== 'type').concat(type ? [['type', type]] : []))}`;
     const chips = `<nav class="chips" aria-label="Filter by category">
@@ -75,7 +143,7 @@ const routes = {
       ${docs.length ? `<div class="wrap"><table><tr><th>Category</th><th>Title</th><th>Date</th><th>Industry</th><th>Customer / site</th><th>Status</th></tr>
       ${docs.map((d) => `<tr><td>${catTag(d.docType)}</td><td><a href="#/document?id=${d.id}">${esc(d.title || d.fileName)}</a></td>
         <td>${esc(d.documentDate || d.createdAt?.slice(0, 10))}</td><td>${esc(d.industry || '')}</td><td>${esc([d.Customer?.name, d.Site?.name].filter(Boolean).join(' / '))}</td><td>${pill(d.status)}</td></tr>`).join('')}</table></div>`
-      : `<div class="card empty">${total ? 'No documents match this filter. <a href="#/documents">Show all →</a>' : 'No documents yet — drop the first ones above.'}</div>`}`;
+      : `<div class="card empty">${total ? `No documents match this filter. <a href="${link('documents')}">Show all →</a>` : 'No documents yet — drop the first ones above.'}</div>`}`;
     bindFilters();
     const drop = $('#drop');
     const input = $('#file');
@@ -141,14 +209,10 @@ const routes = {
   offers: async () => {
     const p = qs();
     // A comparison is per site: offers are priced on THAT site's volume.
-    if (!p.get('site')) {
-      const withOffers = await api('contracts?kind=offer');
-      const first = withOffers.find((c) => c.SiteId)?.SiteId ?? (await api('sites'))[0]?.id;
-      if (first) return setQs({ site: first, utility: p.get('utility') || 'electricity' });
-    }
-    const r = await api(`offers/compare?${p}`);
-    view.innerHTML = `<h1>Offer comparison</h1>
-      <form class="filters">${await siteSelect(p.get('site'), { all: false })}${utilSelect(p.get('utility') || 'electricity')}
+    if (await needSite('Offer comparison', 'Offers are compared on one site\'s volume — choose a site.')) return;
+    const r = await api(`offers/compare?${clean({ ...Object.fromEntries(p), utility: utilOr() })}`);
+    view.innerHTML = `<h1>Offer comparison</h1>${utilNote()}
+      <form class="filters">
         <label>Period from<input type="date" name="from" value="${esc(p.get('from') || '')}"></label><label>to<input type="date" name="to" value="${esc(p.get('to') || '')}"></label>
         <label>Weight price<input type="number" step="0.05" name="wPrice" value="${p.get('wPrice') || r.weights.price.toFixed(2)}" style="width:80px"></label>
         <label>risk<input type="number" step="0.05" name="wRisk" value="${p.get('wRisk') || r.weights.risk.toFixed(2)}" style="width:80px"></label>
@@ -206,45 +270,61 @@ const routes = {
 
   budget: async () => {
     const p = qs();
-    if (!p.get('site')) { if (!sites.length) sites = await api('sites'); if (sites[0]) return setQs({ site: sites[0].id, utility: 'electricity' }); }
-    const b = await api(`budget?${p}`);
+    if (await needSite('Budget', 'A budget is kept per site — choose a site.')) return;
+    const b = await api(`budget?${clean({ ...Object.fromEntries(p), utility: utilOr() })}`);
     const T = b.totals;
     const V = b.volumeTotals || { unit: 'MWh', effects: {} };
     const vol = p.get('view') === 'volume';
     const u = V.unit || 'MWh';
-    const qty = (x) => (x == null ? '—' : `${num(x, 1)} ${u}`);
+    // One unit for the whole page, picked from the largest figure: small sites read in kWh
+    // (40 kWh, not "0.0 MWh"); a column never mixes units.
+    const peak = Math.max(0, ...b.rows.flatMap((m) => [m.volume.contracted, m.volume.budget, m.volume.actual, m.volume.hedged].map((x) => Math.abs(x || 0))));
+    const small = u === 'MWh' && peak > 0 && peak < 10;
+    const unitShown = small ? 'kWh' : u;
+    const qty = (x) => (x == null ? '—' : `${num(small ? x * 1000 : x, small ? 0 : 1)} ${unitShown}`);
+    // "Contracted" when a contract states a volume; otherwise the budgeted volume stands in.
+    const refLabel = V.reference === 'budget' ? 'Budgeted' : 'Contracted';
+    const refOf = (v) => (v.reference === 'budget' ? v.budget : v.contracted);
     const viewHref = (v) => `#/budget?${new URLSearchParams([...p.entries()].filter(([k]) => k !== 'view').concat(v === 'volume' ? [['view', 'volume']] : []))}`;
-    view.innerHTML = `<h1>Budget — ${esc(b.site || '')} ${esc(b.utility)} ${b.year}</h1>
-      <form class="filters">${await siteSelect(p.get('site'), { all: false })}${utilSelect(p.get('utility') || 'electricity')}<label>Year<input type="number" name="year" value="${b.year}" style="width:90px"></label>
+    view.innerHTML = `<h1>Budget — ${esc(b.site || '')} ${esc(b.utility)} ${b.year}</h1>${utilNote()}
+      <form class="filters"><label>Year<input type="number" name="year" value="${b.year}" style="width:90px"></label>
         <input type="hidden" name="view" value="${vol ? 'volume' : ''}">
-        <span class="seg" role="tablist" aria-label="Compare in"><a href="${viewHref('eur')}" class="${vol ? '' : 'on'}" role="tab" aria-selected="${!vol}">€ amount</a><a href="${viewHref('volume')}" class="${vol ? 'on' : ''}" role="tab" aria-selected="${vol}">Volume (${u})</a></span></form>
+        <span class="seg" role="tablist" aria-label="Compare in"><a href="${viewHref('eur')}" class="${vol ? '' : 'on'}" role="tab" aria-selected="${!vol}">€ amount</a><a href="${viewHref('volume')}" class="${vol ? 'on' : ''}" role="tab" aria-selected="${vol}">Volume (${unitShown})</a></span></form>
       ${vol
-    ? `<div class="grid">${kpi(qty(V.budget), 'budget volume YTD')}${kpi(qty(V.actual), 'actual volume YTD')}${kpi(qty(V.hedged), 'hedged volume YTD')}${kpi(qty(V.variance), 'difference vs budget')}</div>
+    ? `${V.reference ? '' : '<div class="card empty">No contract for this site states a volume, and no budget is set — so there is nothing to compare usage against yet. Actual and hedged volumes are shown below.</div>'}
+      <div class="grid">${kpi(qty(V.reference === 'budget' ? V.budget : V.contracted), `${refLabel.toLowerCase()} volume YTD`)}${kpi(qty(V.actual), 'actual volume YTD')}${kpi(qty(V.hedged), 'hedged volume YTD')}${kpi(qty(V.variance), `difference vs ${refLabel.toLowerCase()}`)}</div>
       <div class="card"><canvas id="bud"></canvas></div>
       <h2>Difference explained (YTD)</h2><div class="grid">${kpi(qty(V.effects.weather), 'weather')}${kpi(qty(V.effects.usage), 'usage')}</div>
-      <h2>Monthly</h2><div class="wrap"><table><tr><th>Month</th><th class="n">Budget</th><th class="n">Actual</th><th>Source</th><th class="n">Hedged</th><th class="n">Difference</th><th>Why</th></tr>
-      ${b.rows.map((m) => `<tr><td>${m.month}</td><td class="n">${qty(m.volume.budget)}</td><td class="n">${qty(m.volume.actual)}</td><td>${esc(m.actualSource || '')}</td><td class="n">${qty(m.volume.hedged)}</td><td class="n">${qty(m.volume.variance)}</td><td>${m.volume.explanation.map(esc).join('<br>')}</td></tr>`).join('')}</table></div>`
-    : `<div class="grid">${kpi(eur(T.budget), 'budget YTD')}${kpi(eur(T.advance), 'advances YTD')}${kpi(eur(T.actual), 'actual YTD')}${kpi(eur(T.variance), 'variance vs budget')}${kpi(eur(T.advanceGap), T.advanceGap >= 0 ? 'refund expected' : 'top-up expected')}</div>
+      <h2>Monthly</h2><div class="wrap"><table><tr><th>Month</th><th class="n">${refLabel}</th><th class="n">Actual</th><th>Source</th><th class="n">Hedged</th><th class="n">Difference</th><th>Why</th></tr>
+      ${b.rows.map((m) => `<tr><td>${m.month}</td><td class="n">${qty(refOf(m.volume))}</td><td class="n">${qty(m.volume.actual)}</td><td>${esc(m.actualSource || '')}</td><td class="n">${qty(m.volume.hedged)}</td><td class="n">${qty(m.volume.variance)}</td><td>${m.volume.explanation.map(esc).join('<br>')}</td></tr>`).join('')}</table></div>`
+    : `${T.hasBudget ? '' : '<div class="card empty">No budget is set for this site and year, so there is no variance to explain — the figures below are what was actually billed and advanced.</div>'}
+      <div class="grid">${kpi(eur(T.budget), 'budget YTD')}${kpi(eur(T.advance), 'advances YTD')}${kpi(eur(T.actual), 'actual YTD')}${kpi(eur(T.variance), 'variance vs budget')}${kpi(eur(T.advanceGap), T.advanceGap >= 0 ? 'refund expected' : 'top-up expected')}</div>
       <div class="card"><canvas id="bud"></canvas></div>
       <h2>Variance explained (YTD)</h2><div class="grid">${kpi(eur(T.effects.weather), 'weather')}${kpi(eur(T.effects.usage), 'usage')}${kpi(eur(T.effects.market), 'market (open position)')}${kpi(eur(T.effects.hedge), 'hedge vs budget')}</div>
       <h2>Monthly</h2><div class="wrap"><table><tr><th>Month</th><th class="n">Budget</th><th class="n">Advance</th><th class="n">Actual</th><th>Source</th><th class="n">Hedged</th><th class="n">Variance</th><th>Why</th></tr>
       ${b.rows.map((m) => `<tr><td>${m.month}</td><td class="n">${eur(m.budget)}</td><td class="n">${eur(m.advance)}</td><td class="n">${eur(m.actual)}</td><td>${esc(m.actualSource || '')}</td><td class="n">${Math.round(m.hedged.share * 100)}%</td><td class="n">${eur(m.variance)}</td><td>${m.explanation.map(esc).join('<br>')}</td></tr>`).join('')}</table></div>`}`;
     bindFilters();
     chart('bud', { type: 'bar', data: { labels: b.rows.map((m) => m.month), datasets: vol
-      ? [{ label: 'Budget', data: b.rows.map((m) => m.volume.budget) }, { label: 'Actual', data: b.rows.map((m) => m.volume.actual) }, { label: 'Hedged', data: b.rows.map((m) => m.volume.hedged) }]
+      ? [{ label: refLabel, data: b.rows.map((m) => refOf(m.volume)) }, { label: 'Actual', data: b.rows.map((m) => m.volume.actual) }, { label: 'Hedged', data: b.rows.map((m) => m.volume.hedged) }].map((d) => ({ ...d, data: d.data.map((x) => (x == null ? null : small ? x * 1000 : x)) }))
       : [{ label: 'Budget', data: b.rows.map((m) => m.budget) }, { label: 'Advance', data: b.rows.map((m) => m.advance) }, { label: 'Actual', data: b.rows.map((m) => m.actual) }],
-    }, options: { scales: { y: { title: { display: true, text: vol ? u : '€' } } } } });
+    }, options: { scales: { y: { title: { display: true, text: vol ? unitShown : '€' } } } } });
   },
 
   invoices: async () => {
     const p = qs();
-    const list = await api(`invoices?${p}`);
+    const [list, counts] = await Promise.all([api(`invoices?${p}`), api(`invoices/counts?${scopeQs()}`)]);
+    const total = Object.values(counts).reduce((a, n) => a + n, 0);
+    const STATUS = [['differs', 'Differs'], ['ok', 'Matches'], ['unverified', 'No EMS data'], ['pending', 'Not yet checked']];
+    const st = p.get('status') || '';
     view.innerHTML = `<h1>Invoice verification</h1>
-      <form class="filters"><label>Status<select name="status"><option value="">All</option>${['differs', 'ok', 'unverified', 'pending'].map((s) => `<option ${p.get('status') === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>${await siteSelect(p.get('site'))}</form>
-      <div class="wrap"><table><tr><th>Number</th><th>Supplier</th><th>Site</th><th>Period</th><th class="n">Excl. VAT</th><th>Result</th><th class="n">Impact</th></tr>
+      <nav class="chips" aria-label="Filter by result">
+        <a class="chip ${st ? '' : 'on'}" href="${link('invoices')}">All <span class="count">${total}</span></a>
+        ${STATUS.map(([k, label]) => `<a class="chip ${st === k ? 'on' : ''} ${counts[k] ? '' : 'none'}" href="${link('invoices', { status: k })}">${esc(label)} <span class="count">${counts[k] || 0}</span></a>`).join('')}
+      </nav>
+      ${list.length ? `<div class="wrap"><table><tr><th>Number</th><th>Supplier</th><th>Site</th><th>Period</th><th class="n">Excl. VAT</th><th>Result</th><th class="n">Impact</th></tr>
       ${list.map((i) => `<tr><td><a href="#/invoice?id=${i.id}">${esc(i.number)}</a></td><td>${esc(i.supplierName)}</td><td>${esc(i.Site?.name || '')}</td><td>${esc(i.periodStart)} → ${esc(i.periodEnd)}</td>
-        <td class="n">${eur(i.totalExclVat)}</td><td>${pill(i.verificationStatus)}</td><td class="n">${eur(i.verification?.impact)}</td></tr>`).join('')}</table></div>`;
-    bindFilters();
+        <td class="n">${eur(i.totalExclVat)}</td><td>${pill(i.verificationStatus)}</td><td class="n">${eur(i.verification?.impact)}</td></tr>`).join('')}</table></div>`
+      : `<div class="card empty">${total ? `No invoices with this result. <a href="${link('invoices')}">Show all →</a>` : 'No invoices in this scope yet.'}</div>`}`;
   },
 
   invoice: async () => {
@@ -272,25 +352,24 @@ const routes = {
   },
 
   renewals: async () => {
-    const [r, o] = await Promise.all([api('renewals?days=730'), api('obligations?days=365')]);
+    const [r, o] = await Promise.all([api(`renewals?days=730&${scopeQs()}`), api(`obligations?days=365&${scopeQs()}`)]);
     view.innerHTML = `<h1>Renewal timeframe</h1>${renewalsTable(r)}<h2>All open obligations (12 months)</h2>${obligationsTable(o)}`;
     view.querySelectorAll('[data-done]').forEach((b) => (b.onclick = async () => { await api(`obligations/${b.dataset.done}/done`, { method: 'POST' }); render(); }));
   },
 
   suppliers: async () => {
-    const s = await api('suppliers');
+    const s = await api(`suppliers?${scopeQs()}`);
     view.innerHTML = `<h1>Supplier performance</h1><div class="wrap"><table><tr><th>Supplier</th><th class="n">Score</th><th class="n">Invoice accuracy</th><th class="n">Verified</th><th class="n">Over-billed</th><th class="n">On time</th><th class="n">Disputes</th><th class="n">Response (days)</th></tr>
       ${s.map((x) => `<tr><td>${esc(x.supplier)}</td><td class="n"><b>${x.score ?? '—'}</b></td><td class="n">${x.metrics.invoiceAccuracy ?? '—'}%</td><td class="n">${x.metrics.invoicesVerified}</td><td class="n">${eur(x.metrics.overbilledEur)}</td><td class="n">${x.metrics.timeliness ?? '—'}%</td><td class="n">${x.metrics.disputes}</td><td class="n">${x.metrics.avgResponseDays ?? '—'}</td></tr>`).join('')}</table></div>`;
   },
 
   recommendations: async () => {
     const p = qs();
-    if (!p.get('site')) { if (!sites.length) sites = await api('sites'); if (sites[0]) return setQs({ site: sites[0].id, utility: 'electricity' }); }
-    const r = await api(`recommendations?${p}`);
-    view.innerHTML = `<h1>Procurement advice</h1><form class="filters">${await siteSelect(p.get('site'), { all: false })}${utilSelect(p.get('utility') || 'electricity')}</form>
+    if (await needSite('Procurement advice', 'Advice is worked out per site — choose a site.')) return;
+    const r = await api(`recommendations?${clean({ ...Object.fromEntries(p), utility: utilOr() })}`);
+    view.innerHTML = `<h1>Procurement advice</h1>${utilNote()}
       <p class="muted">Expected volume after planned investments: ${num(r.futureAnnualMWh, 0)} MWh/yr · generated ${esc(r.generatedAt.slice(0, 16).replace('T', ' '))}</p>
       ${r.recommendations.map((x) => `<div class="card" style="margin-bottom:10px">${pill(x.priority)} <b>${esc(x.action)}</b><br>${esc(x.why)}</div>`).join('') || '<p class="muted">No recommendations.</p>'}`;
-    bindFilters();
   },
 
   notifications: async () => {
@@ -603,9 +682,16 @@ async function render() {
     me = await res.json();
     document.body.classList.remove('anon');
   }
-  const name = location.hash.replace(/^#\/?/, '').split('?')[0];
-  document.querySelectorAll('.side nav a, .side-foot a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === `#/${name}`));
+  const name = pageName();
+  // A bare link (no scope in it) opens in the scope this browser used last.
+  if (!SCOPE_KEYS.some((k) => qs().has(k))) {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem('fp.scope') || 'null'); } catch { /* none */ }
+    if (saved && SCOPE_KEYS.some((k) => saved[k])) { location.replace(`#/${name}?${clean({ ...Object.fromEntries(qs()), ...saved })}`); return; }
+  }
+  document.querySelectorAll('.side-foot a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === `#/${name}`));
   try {
+    await drawScope();
     await (routes[name] || routes[''])();
     const n = await api('notifications'); $('#unread').textContent = n.filter((x) => !x.readAt).length || '';
   } catch (e) { if (e.message !== 'unauthenticated') view.innerHTML = `<p class="failed">${esc(e.message)}</p>`; }
