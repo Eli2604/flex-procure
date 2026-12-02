@@ -1,0 +1,38 @@
+# Showcase stack: its own project, database, data folder and ports, linked to a DEMO EMS
+# that serves dummy sites and measurements (tools/demo/data.mjs). Nothing real goes in.
+# Start with:  bash tools/demo/up.sh
+x-demo-env: &demo_env
+  EMS_MODE: mcp
+  EMS_MCP_URL: http://demo-ems:3146/mcp
+  EMS_MCP_TOKEN: ems_v1_demo
+  NEXTCLOUD_PASSWORD: ""
+  ANTHROPIC_API_KEY: ""
+  PROCURE_ADMIN_EMAIL: demo@flexprocure.example
+  PROCURE_ADMIN_PASSWORD: demo-showcase
+  PROCURE_PUBLIC_URL: http://localhost:3160
+
+services:
+  procure:
+    environment: { <<: *demo_env, PROCURE_ROLE: web, PROCURE_DB_HOST: procure-db, PROCURE_DATA_DIR: /data }
+    volumes:
+      - ./tools:/app/tools:ro
+      - ./test:/app/test:ro
+    depends_on: { demo-ems: { condition: service_started }, procure-db: { condition: service_healthy } }
+  procure-worker:
+    environment: { <<: *demo_env, PROCURE_ROLE: worker, PROCURE_DB_HOST: procure-db, PROCURE_DATA_DIR: /data }
+  procure-mcp:
+    environment: { <<: *demo_env, PROCURE_ROLE: mcp, PROCURE_DB_HOST: procure-db, PROCURE_DATA_DIR: /data }
+  demo-ems:
+    image: flex-procure:local
+    command: ["node", "tools/demo/demo-ems.mjs"]
+    volumes:
+      - ./tools:/app/tools:ro
+      - ./test:/app/test:ro
+    networks: [ems]
+    mem_limit: 128m
+    restart: unless-stopped
+
+networks:
+  ems:
+    name: flex-procure-demo-ems
+    external: false

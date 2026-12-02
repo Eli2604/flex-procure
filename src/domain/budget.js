@@ -42,9 +42,12 @@ export function monthVariance(m) {
     weatherVol = sensitiveVol - sensitiveVol * (dd.normal / dd.actual);
   }
 
-  // € view: only meaningful against a budget.
-  let money = { budget: null, variance: null, effects: null, explanation: ['No budget set for this month'] };
-  if (hasBudget) {
+  // A month without an actual yet (the rest of the year) is planned, not under-spent.
+  const hasActual = m.actual != null && m.actual.volume != null;
+  // € view: only meaningful against a budget, and only once the month has an actual.
+  let money = { budget: hasBudget ? round2(budgetCost) : null, variance: null, effects: null,
+    explanation: [hasBudget ? 'No actual for this month yet' : 'No budget set for this month'] };
+  if (hasBudget && hasActual) {
     const volumeEffect = (Va - Vb) * Pb;
     const priceEffect = (Pa - Pb) * Va;
     const weather = weatherVol * Pb;
@@ -71,7 +74,8 @@ export function monthVariance(m) {
   if (!ref) volumeExplanation.push('No contracted or budgeted volume for this month');
   const sayV = (v, pos, neg) => Math.abs(v) >= 0.0005 && volumeExplanation.push(`${v > 0 ? pos : neg} (${v > 0 ? '+' : ''}${round3(v)} ${unit})`);
   sayV(weatherVol, 'Colder/warmer than normal', 'Milder weather than normal');
-  if (ref) sayV((Va - Vr) - weatherVol, `Higher usage than ${ref}`, `Lower usage than ${ref}`);
+  if (ref && hasActual) sayV((Va - Vr) - weatherVol, `Higher usage than ${ref}`, `Lower usage than ${ref}`);
+  if (ref && !hasActual) volumeExplanation.push('No actual for this month yet');
   const tol = hasContracted ? m.contracted.tolerancePct : null;
   if (tol != null && Vr > 0 && Va > 0 && Math.abs(Va - Vr) / Vr * 100 > tol) {
     volumeExplanation.push(`Outside the contract's ±${tol}% volume tolerance — check for penalties`);
@@ -82,23 +86,29 @@ export function monthVariance(m) {
     volume: {
       unit, reference: ref, contracted: hasContracted ? round3(Vr) : null, budget: round3(Vb), actual: round3(Va),
       hedged: round3(hedgedVol === Infinity ? 0 : hedgedVol),
-      variance: ref ? round3(Va - Vr) : null,
-      effects: { weather: round3(weatherVol), usage: ref ? round3((Va - Vr) - weatherVol) : null }, explanation: volumeExplanation,
+      variance: ref && hasActual ? round3(Va - Vr) : null,
+      effects: { weather: round3(weatherVol), usage: ref && hasActual ? round3((Va - Vr) - weatherVol) : null }, explanation: volumeExplanation,
     },
-    hasBudget,
+    hasBudget, hasActual,
     budget: money.budget, advance: round2(advance), actual: round2(actualCost),
     hedged: { volume: hedgedVol, price: hedgedPrice, share: Va > 0 ? round2(hedgedVol / Va) : 0 },
     variance: money.variance,
-    advanceGap: round2(advance - actualCost), // + = over-advanced (refund expected)
+    // + = over-advanced (refund expected). Only where advances are actually paid.
+    advanceGap: advance > 0 && hasActual ? round2(advance - actualCost) : null,
     effects: money.effects || { weather: null, usage: null, market: null, hedge: null },
     explanation: money.explanation,
     actualSource: m.actual?.source || null,
   };
 }
 
-/** Year-to-date roll-up for one utility. Sums skip months that have no reference. */
+/**
+ * Year-to-date roll-up for one utility. The comparison figures (budget, contracted) count
+ * only the months that have an actual, so a full-year budget is never set against ten months
+ * of usage. `plannedYear` keeps the whole-year budget for reference.
+ */
 export function budgetSummary(months) {
-  const rows = months.map(monthVariance);
+  const all = months.map(monthVariance);
+  const rows = all.filter((r) => r.hasActual);
   const total = (vals) => { const v = vals.filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
   const r2 = (x) => (x == null ? null : round2(x)); const r3 = (x) => (x == null ? null : round3(x));
   const sum = (k) => r2(total(rows.map((r) => r[k])));
@@ -106,14 +116,14 @@ export function budgetSummary(months) {
   const vsum = (k) => r3(total(rows.map((r) => r.volume[k])));
   const refs = [...new Set(rows.map((r) => r.volume.reference).filter(Boolean))];
   return {
-    rows,
+    rows: all,
     volumeTotals: {
       unit: rows[0]?.volume.unit || 'MWh', reference: refs.length === 1 ? refs[0] : refs.length ? 'mixed' : null,
       contracted: vsum('contracted'), budget: vsum('budget'), actual: vsum('actual'), hedged: vsum('hedged'), variance: vsum('variance'),
       effects: { weather: r3(total(rows.map((r) => r.volume.effects.weather))), usage: r3(total(rows.map((r) => r.volume.effects.usage))) },
     },
     totals: {
-      hasBudget: rows.some((r) => r.hasBudget),
+      hasBudget: all.some((r) => r.hasBudget), plannedYear: r2(total(all.map((r) => r.budget))),
       budget: sum('budget'), advance: sum('advance'), actual: sum('actual'), variance: sum('variance'), advanceGap: sum('advanceGap'),
       effects: { weather: eff('weather'), usage: eff('usage'), market: eff('market'), hedge: eff('hedge') },
     },

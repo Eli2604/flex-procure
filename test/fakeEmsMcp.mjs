@@ -6,10 +6,12 @@ import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 
-export async function startFakeEms({ token = 'ems_v1_test', omit = [] } = {}) {
+// Options for a demo (tools/demo): own sites, measured months, forward prices, subcontractors,
+// and a fixed host/port. Tests use the defaults.
+export async function startFakeEms({ token = 'ems_v1_test', omit = [], sites, periodCosts, forwards, subcontractors, host = '127.0.0.1', port = 0 } = {}) {
   const calls = [];
   const state = {
-    sites: [{ id: 2, name: 'Gent bakery', customer: 'Bakkerij Janssens', address: 'Kouter 1, Gent', assets: [{ id: 3, type: 'Grid', ean: '541448800000000010' }], energyContracts: [] }],
+    sites: sites || [{ id: 2, name: 'Gent bakery', customer: 'Bakkerij Janssens', address: 'Kouter 1, Gent', assets: [{ id: 3, type: 'Grid', ean: '541448800000000010' }], energyContracts: [] }],
     // Random bases: a persistent test database must not see the same EMS ids twice.
     nextSiteId: 1000 + Math.floor(Math.random() * 1e6), nextContractId: 1e7 + Math.floor(Math.random() * 1e6),
   };
@@ -18,12 +20,14 @@ export async function startFakeEms({ token = 'ems_v1_test', omit = [] } = {}) {
   const tools = {
     list_sites: [{}, () => ok(state.sites.map((s) => ({ id: s.id, name: s.name, customer: s.customer })))],
     get_site: [{ id: z.number() }, ({ id }) => { const s = state.sites.find((x) => x.id === id); return s ? ok(s) : err(`Site ${id} not found`); }],
-    get_site_period_costs: [{ siteId: z.number(), from: z.string().optional(), to: z.string().optional() }, ({ siteId }) => (siteId === 2
+    get_site_period_costs: [{ siteId: z.number(), from: z.string().optional(), to: z.string().optional() }, ({ siteId, from, to }) => (periodCosts
+      ? ok((periodCosts[siteId] || []).filter((r) => (!from || r.period.slice(0, 7) >= from.slice(0, 7)) && (!to || r.period.slice(0, 7) <= to.slice(0, 7))))
+      : siteId === 2
       ? ok([{ period: '2026-10-01', scope: 'site', importKwh: 31000, injectionKwh: 1000, costEur: 3100, unitCostEurMwh: 100, contractSource: 'contract', complete: true }])
       : err(`Site ${siteId} not found`))],
     query_spot_prices: [{ from: z.string(), to: z.string() }, () => ok(Array.from({ length: 10 }, (_, i) => ({ datetime: new Date(Date.UTC(2026, 10, i + 1, 12)).toISOString(), price_eur_mwh: 80 + (i % 2) * 20 })))],
-    query_forward_prices: [{ days: z.number().optional() }, () => ok([{ product: 'CAL-27-BL', latest: { tradeDate: '2026-11-30', priceEurMwh: 99 }, first: { tradeDate: '2026-10-20', priceEurMwh: 90 } }])],
-    list_subcontractors: [{}, () => ok([{ id: 1, name: 'Elektro Peeters BV', vatNumber: 'BE0456.789.123', email: 'x@y.be', trades: ['electrical'], active: true }])],
+    query_forward_prices: [{ days: z.number().optional() }, () => ok(forwards || [{ product: 'CAL-27-BL', latest: { tradeDate: '2026-11-30', priceEurMwh: 99 }, first: { tradeDate: '2026-10-20', priceEurMwh: 90 } }])],
+    list_subcontractors: [{}, () => ok(subcontractors || [{ id: 1, name: 'Elektro Peeters BV', vatNumber: 'BE0456.789.123', email: 'x@y.be', trades: ['electrical'], active: true }])],
     raise_notification: [{ title: z.string(), body: z.string().optional(), severity: z.string().optional(), siteId: z.number().optional(), href: z.string().optional(), dedupeKey: z.string().optional(), kind: z.string().optional() }, () => ok({ raised: true })],
     create_site: [{ name: z.string(), customerName: z.string().optional(), customerVatNumber: z.string().optional(), address: z.string().optional(), ean: z.string().optional(), maxCapacity: z.number().optional() }, (a) => {
       const hit = a.ean && state.sites.find((s) => s.assets.some((x) => x.ean === a.ean));
@@ -60,6 +64,6 @@ export async function startFakeEms({ token = 'ems_v1_test', omit = [] } = {}) {
     await s.connect(t);
     await t.handleRequest(req, res, req.body);
   });
-  const server = await new Promise((r) => { const x = app.listen(0, '127.0.0.1', () => r(x)); });
-  return { url: `http://127.0.0.1:${server.address().port}/mcp`, token, calls, state, close: () => server.close() };
+  const server = await new Promise((r) => { const x = app.listen(port, host, () => r(x)); });
+  return { url: `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${server.address().port}/mcp`, token, calls, state, close: () => server.close() };
 }

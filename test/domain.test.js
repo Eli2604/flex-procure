@@ -184,3 +184,16 @@ test('budget: the volume view compares against the contracted volume and its tol
   assert.ok(m.volume.explanation.some((x) => /tolerance/.test(x)));
   assert.equal(m.variance, 1200); // the € view still compares against the budget
 });
+
+test('budget: months without an actual are planned, not under-spent; no advances, no top-up', () => {
+  const s = budgetSummary([
+    { month: '2026-10', budget: { volume: 30, price: 100 }, actual: { volume: 30, price: 100 } },
+    { month: '2026-11', budget: { volume: 30, price: 100 } },
+  ]);
+  assert.equal(s.totals.budget, 3000); // year-to-date: only the month with an actual
+  assert.equal(s.totals.plannedYear, 6000);
+  assert.equal(s.totals.variance, 0);
+  assert.equal(s.totals.advanceGap, null);
+  assert.equal(s.rows[1].variance, null);
+  assert.equal(s.rows[1].volume.variance, null);
+});

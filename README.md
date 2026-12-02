@@ -26,6 +26,7 @@ flowchart LR
 - **Architecture, decisions, why not Actual Budget:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - **Plan (go-live runbook + backlog):** [docs/PLAN.md](docs/PLAN.md)
 - **Deploy (GitHub, QNAP, EMS link, Ollama):** [docs/DEPLOY.md](docs/DEPLOY.md)
+- **Showcase (LinkedIn copy + 2-min video, demo data):** [docs/linkedin-project-showcase.md](docs/linkedin-project-showcase.md) · demo stack: [tools/demo](tools/demo/README.md)
 
 ## Link to the EMS
 
