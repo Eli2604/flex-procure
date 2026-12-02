@@ -1,12 +1,12 @@
-// Provider router: Ollama and/or Claude (CONTRACTS_LLM_PROVIDER).
+// Provider router: Ollama and/or Claude (PROCURE_LLM_PROVIDER).
 //
 //   ollama  local only. Low confidence / failures go to Review.
 //   claude  Claude only.
 //   auto    (default) local first; escalate to Claude when
 //           - the local model cannot read it (scan or image without a vision model, unreachable, model missing),
 //           - the output does not validate against the schema,
-//           - confidence is below CONTRACTS_ESCALATE_CONFIDENCE (default 0.75),
-//           - the type is in CONTRACTS_ESCALATE_TYPES (default contract, offer, invoice):
+//           - confidence is below PROCURE_ESCALATE_CONFIDENCE (default 0.75),
+//           - the type is in PROCURE_ESCALATE_TYPES (default contract, offer, invoice):
 //             these drive money decisions (risk, renewals, disputes) and are where a 3B
 //             local model is least reliable on long formula-heavy text.
 //           Without a Claude key, auto keeps the local result and lets the confidence

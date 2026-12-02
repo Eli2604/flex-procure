@@ -1,5 +1,5 @@
 {
-  "name": "ems-contracts",
+  "name": "flex-procure",
   "version": "0.1.0",
   "private": true,
   "description": "Contract & procurement intelligence for the FleX EMS: folder-drop document intake, offer comparison, risk, deadlines, invoice verification, budgets, supplier scorecards and procurement advice, exposed over MCP.",
@@ -10,7 +10,7 @@
   },
   "scripts": {
     "start": "node src/index.js",
-    "dev": "CONTRACTS_ROLE=all node --watch src/index.js",
+    "dev": "PROCURE_ROLE=all node --watch src/index.js",
     "test": "node --test test/",
     "check": "node --check src/index.js && node test/smoke-imports.mjs"
   },

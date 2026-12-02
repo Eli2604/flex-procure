@@ -27,5 +27,5 @@ jobs:
         with:
           push: true
           tags: |
-            ghcr.io/eli2604/ems-contracts:latest
-            ghcr.io/eli2604/ems-contracts:${{ github.sha }}
+            ghcr.io/eli2604/flex-procure:latest
+            ghcr.io/eli2604/flex-procure:${{ github.sha }}

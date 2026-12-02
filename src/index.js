@@ -1,4 +1,4 @@
-// One image, three roles (CONTRACTS_ROLE): web | worker | mcp | all.
+// One image, three roles (PROCURE_ROLE): web | worker | mcp | all.
 import fs from 'node:fs/promises';
 import { config } from './config.js';
 import { initDb, AppUser } from './db/models.js';
@@ -8,10 +8,10 @@ await fs.mkdir(`${config.dataDir}/docs`, { recursive: true });
 const owner = config.role === 'web' || config.role === 'all';
 await initDb({ owner });
 
-// First boot: create the admin from CONTRACTS_ADMIN_EMAIL / _PASSWORD.
-const adminEmail = process.env.CONTRACTS_ADMIN_EMAIL;
-if (owner && adminEmail && process.env.CONTRACTS_ADMIN_PASSWORD && !(await AppUser.count())) {
-  await AppUser.create({ email: adminEmail.toLowerCase(), name: 'Admin', roles: ['admin'], passwordHash: hashPassword(process.env.CONTRACTS_ADMIN_PASSWORD) });
+// First boot: create the admin from PROCURE_ADMIN_EMAIL / _PASSWORD.
+const adminEmail = process.env.PROCURE_ADMIN_EMAIL;
+if (owner && adminEmail && process.env.PROCURE_ADMIN_PASSWORD && !(await AppUser.count())) {
+  await AppUser.create({ email: adminEmail.toLowerCase(), name: 'Admin', roles: ['admin'], passwordHash: hashPassword(process.env.PROCURE_ADMIN_PASSWORD) });
   console.log(`[boot] created admin ${adminEmail}`);
 }
 

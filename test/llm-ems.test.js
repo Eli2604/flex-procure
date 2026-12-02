@@ -75,7 +75,7 @@ test('EMS aggregation: period pro-rating, monthly units, market snapshot, profil
 });
 
 test('EMS grants: SELECT on each contract table, INSERT only on Notifications', () => {
-  const sql = grantSql('contracts_ro');
+  const sql = grantSql('procure_ro');
   for (const t of Object.keys(EMS_TABLES)) assert.match(sql, new RegExp(`GRANT SELECT ON \`\\$\\{DB\\}\`\\.\`${t}\``));
   assert.equal((sql.match(/INSERT/g) || []).length, 1);
   assert.match(sql, /INSERT ON `\$\{DB\}`\.`Notifications`/);

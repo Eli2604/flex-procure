@@ -18,9 +18,9 @@ const json = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, n
 const utility = z.enum(['electricity', 'gas', 'water', 'heat', 'telecom', 'insurance', 'maintenance']).default('electricity');
 
 export function buildMcp() {
-  const s = new McpServer({ name: 'ems-contracts', version: '0.1.0' });
+  const s = new McpServer({ name: 'flex-procure', version: '0.1.0' });
 
-  s.registerTool('list_sites', { description: 'List sites (with customer) known to the contracts service.', inputSchema: {} },
+  s.registerTool('list_sites', { description: 'List sites (with customer) known to FleX Procure.', inputSchema: {} },
     async () => json(await Site.findAll({ attributes: ['id', 'name', 'emsSiteId', 'address', 'eanCodes', 'CustomerId'] })));
 
   s.registerTool('search_documents', {

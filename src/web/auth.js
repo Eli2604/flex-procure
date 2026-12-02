@@ -6,8 +6,8 @@ import crypto from 'node:crypto';
 import { AppUser } from '../db/models.js';
 import { config } from '../config.js';
 
-const COOKIE = 'ctr_sess';
-const secret = () => config.sessionSecret || (() => { throw new Error('CONTRACTS_SESSION_SECRET not set'); })();
+const COOKIE = 'fp_sess';
+const secret = () => config.sessionSecret || (() => { throw new Error('PROCURE_SESSION_SECRET not set'); })();
 
 export function hashPassword(pw) {
   const salt = crypto.randomBytes(16);

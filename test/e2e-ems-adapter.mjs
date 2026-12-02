@@ -1,4 +1,4 @@
-// Runs the EMS adapter AS contracts_ro (grants from src/ems/schema.js) against
+// Runs the EMS adapter AS procure_ro (grants from src/ems/schema.js) against
 // test/fixtures/ems-fixture.sql. Proves the SQL, the grants and the tenant filter.
 import assert from 'node:assert/strict';
 import { Sequelize, QueryTypes } from 'sequelize';
@@ -30,7 +30,7 @@ const prof = await ems.profile(10);
 assert.equal(prof.flexibleSharePct, 50);
 assert.equal((await ems.energyContract(10))[0].supplier, 'Gamma Stroom');
 
-assert.deepEqual(await ems.notify({ kind: 'contracts.invoice_differs', severity: 'warning', title: 'Invoice differs', siteId: 10, dedupeKey: 'e2e-1', href: 'http://x/invoices/1' }), { ok: true });
+assert.deepEqual(await ems.notify({ kind: 'procure.invoice_differs', severity: 'warning', title: 'Invoice differs', siteId: 10, dedupeKey: 'e2e-1', href: 'http://x/invoices/1' }), { ok: true });
 assert.deepEqual(await ems.notify({ title: 'again', siteId: 10, dedupeKey: 'e2e-1' }), { duplicate: true });
 
 // Least privilege: the adapter's own user cannot read Users, update or delete.
@@ -38,5 +38,5 @@ const ro = new Sequelize(config.ems.db.name, config.ems.db.user, config.ems.db.p
 for (const sql of ['SELECT * FROM Users', 'UPDATE Sites SET name = name', 'DELETE FROM Notifications', 'SELECT title FROM Notifications']) {
   await assert.rejects(ro.query(sql, { type: QueryTypes.SELECT }), /denied/i, `${sql} must be denied`);
 }
-console.log('ok: EMS adapter linked as contracts_ro; tenant filter, aggregation, notify + dedupe, and denials all hold');
+console.log('ok: EMS adapter linked as procure_ro; tenant filter, aggregation, notify + dedupe, and denials all hold');
 process.exit(0);

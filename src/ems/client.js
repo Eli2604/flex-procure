@@ -109,7 +109,7 @@ export const ems = {
     try {
       const [site] = await c.query('SELECT id, tenantId FROM Sites WHERE id = :siteId', { replacements: { siteId }, type: QueryTypes.SELECT });
       if (!site) return null;
-      const key = dedupeKey ? `contracts:${String(dedupeKey).slice(0, 150)}` : null;
+      const key = dedupeKey ? `procure:${String(dedupeKey).slice(0, 150)}` : null;
       if (key) {
         const [dup] = await c.query('SELECT id FROM Notifications WHERE dedupeKey = :key LIMIT 1', { replacements: { key }, type: QueryTypes.SELECT });
         if (dup) return { duplicate: true };
@@ -117,7 +117,7 @@ export const ems = {
       await c.query(`INSERT INTO Notifications (kind, severity, title, body, scope, dedupeKey, audience, siteId, href, tenantId, createdAt, updatedAt)
         VALUES (:kind, :severity, :title, :body, 'site', :key, 'tenant', :siteId, :href, :tenantId, NOW(), NOW())`, {
         replacements: {
-          kind: String(kind || 'contracts').slice(0, 40), severity: ['info', 'warning', 'critical'].includes(severity) ? severity : 'info',
+          kind: String(kind || 'procure').slice(0, 40), severity: ['info', 'warning', 'critical'].includes(severity) ? severity : 'info',
           title: String(title).slice(0, 200), body: String(body || '').slice(0, 2000), key, siteId: site.id,
           href: typeof href === 'string' && /^https?:\/\//.test(href) ? href : null, tenantId: site.tenantId,
         },

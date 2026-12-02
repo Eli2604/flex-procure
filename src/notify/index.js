@@ -62,14 +62,14 @@ export async function notify(n) {
     }
     if (channels.email && mailer()) {
       await mailer().sendMail({
-        from: config.smtp.from, to: user.email, subject: `[EMS Contracts] ${n.title}`,
+        from: config.smtp.from, to: user.email, subject: `[FleX Procure] ${n.title}`,
         text: `${n.body || ''}${link ? `\n\nOpen: ${link}` : ''}`,
       }).catch((e) => console.warn(`[notify] mail to ${user.email} failed: ${e.message}`));
     }
     if (channels.ems && !emsSent) {
       // EMS notifications are tenant/site scoped, not per user: send once.
       emsSent = true;
-      await ems.notify({ kind: `contracts.${n.kind}`, severity: n.severity || 'info', title: n.title, body: n.body, href: link, siteId: n.emsSiteId, dedupeKey: n.dedupeKey });
+      await ems.notify({ kind: `procure.${n.kind}`, severity: n.severity || 'info', title: n.title, body: n.body, href: link, siteId: n.emsSiteId, dedupeKey: n.dedupeKey });
     }
   }
   return recipients.length;

@@ -1,4 +1,4 @@
-// Sequelize models. Own database (contracts) on its own MariaDB container, so
+// Sequelize models. Own database (procure) on its own MariaDB container, so
 // this service can never take the EMS boot down with a schema change, and EMS
 // `sync()` never sees these tables. Every multi-column index is named
 // explicitly (MariaDB's 64-char identifier limit — same rule as EMS).
@@ -7,7 +7,7 @@ import { Sequelize, DataTypes } from 'sequelize';
 import { config } from '../config.js';
 
 export const sequelize = config.db.dialect === 'sqlite'
-  ? new Sequelize({ dialect: 'sqlite', storage: `${config.dataDir}/contracts.sqlite`, logging: false })
+  ? new Sequelize({ dialect: 'sqlite', storage: `${config.dataDir}/procure.sqlite`, logging: false })
   : new Sequelize(config.db.name, config.db.user, config.db.password, {
     host: config.db.host, port: config.db.port, dialect: 'mariadb', logging: false,
     dialectOptions: { connectTimeout: 10000 }, pool: { max: 5 },

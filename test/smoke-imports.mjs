@@ -1,6 +1,6 @@
 // Loads every module (no DB connection is opened at import time) so a typo or a
 // wrong SDK import path fails CI before it fails a container on the NAS.
-process.env.CONTRACTS_SESSION_SECRET ||= 'smoke';
+process.env.PROCURE_SESSION_SECRET ||= 'smoke';
 const mods = [
   '../src/config.js', '../src/db/models.js', '../src/llm/schemas.js', '../src/llm/extract.js', '../src/llm/ollama.js', '../src/llm/claude.js', '../src/ems/client.js', '../src/ingest/nextcloud.js',
   '../src/ingest/pipeline.js', '../src/services/insights.js', '../src/services/verification.js', '../src/jobs/worker.js',

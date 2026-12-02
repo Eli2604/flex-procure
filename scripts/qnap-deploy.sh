@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# qnap-deploy.sh — deploy EMS Contracts to the QNAP from a dev machine.
+# qnap-deploy.sh — deploy FleX Procure to the QNAP from a dev machine.
 #
 #   bash scripts/qnap-deploy.sh                    # QNAP_HOST from env or default below
 #   QNAP_HOST=<user>@<nas-ip> bash scripts/qnap-deploy.sh
@@ -15,7 +15,7 @@ set -euo pipefail
 
 QNAP_HOST="${QNAP_HOST:-admin@ems.local}"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/<your-key>}"
-REMOTE_DIR="${REMOTE_DIR:-/share/Container/ems-contracts}"
+REMOTE_DIR="${REMOTE_DIR:-/share/Container/flex-procure}"
 MODE="build"
 [ "${1:-}" = "--pull" ] && MODE="pull"
 

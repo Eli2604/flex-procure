@@ -1,4 +1,4 @@
-# EMS Contracts — architecture
+# FleX Procure — architecture
 
 Contract & procurement intelligence **beside** the FleX EMS
 ([Eli2604/EMS-project](https://github.com/Eli2604/EMS-project)). It is a stand-alone
@@ -28,11 +28,11 @@ flowchart LR
       edge["edge nginx"]
       bell["EMS notification bell"]
     end
-    subgraph CT["ems-contracts (own compose project, joins ems_default)"]
-      worker["contracts-worker<br/>poll · ingest · reminders ·<br/>site sync · weekly advice"]
-      web["contracts (web)<br/>JSON API + UI :3150"]
-      mcp["contracts-mcp<br/>:3151/mcp"]
-      db[("contracts-db<br/>MariaDB 11")]
+    subgraph CT["flex-procure (own compose project, joins ems_default)"]
+      worker["procure-worker<br/>poll · ingest · reminders ·<br/>site sync · weekly advice"]
+      web["procure (web)<br/>JSON API + UI :3150"]
+      mcp["procure-mcp<br/>:3151/mcp"]
+      db[("procure-db<br/>MariaDB 11")]
       files[("/data/docs<br/>originals by sha256")]
     end
   end
@@ -46,12 +46,12 @@ flowchart LR
   worker -. "contracts, offers, invoices,<br/>scans, low confidence" .-> claude
   worker --> db & files
   web & mcp --> db
-  worker & web -- "contracts_ro:<br/>SELECT 7 tables" --> emsdb
+  worker & web -- "procure_ro:<br/>SELECT 7 tables" --> emsdb
   worker -- "INSERT Notifications" --> emsdb
   emsdb --> bell
   worker --> smtp
   users --> web
-  users -. "contracts.ems.local (optional)" .-> edge -.-> web
+  users -. "procure.ems.local (optional)" .-> edge -.-> web
   agent -- "Bearer token" --> mcp
 ```
 
@@ -61,11 +61,11 @@ flowchart LR
 sequenceDiagram
   autonumber
   participant NC as Nextcloud Inbox
-  participant W as contracts-worker
+  participant W as procure-worker
   participant O as Ollama (local)
   participant C as Claude
-  participant DB as contracts-db
-  participant E as EMS DB (contracts_ro)
+  participant DB as procure-db
+  participant E as EMS DB (procure_ro)
   participant U as Users
 
   W->>NC: PROPFIND every 2 min
@@ -129,7 +129,7 @@ filters by `EMS_TENANT_ID` itself, and the schema contract must be re-verified w
 EMS changes the listed tables (CI job in the plan).
 
 ### 2. Ollama and/or Claude for reading documents
-`CONTRACTS_LLM_PROVIDER = auto | ollama | claude` (default `auto`).
+`PROCURE_LLM_PROVIDER = auto | ollama | claude` (default `auto`).
 
 | | Ollama (EMS container) | Claude |
 |---|---|---|

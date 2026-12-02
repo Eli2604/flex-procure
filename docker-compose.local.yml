@@ -2,14 +2,14 @@
 # network itself instead of joining an external one.
 #   docker compose -f docker-compose.yml -f docker-compose.local.yml --env-file .env.local up -d --build
 services:
-  contracts:
+  procure:
     build: .
-    image: ems-contracts:local
-  contracts-worker:
-    image: ems-contracts:local
-  contracts-mcp:
-    image: ems-contracts:local
+    image: flex-procure:local
+  procure-worker:
+    image: flex-procure:local
+  procure-mcp:
+    image: flex-procure:local
 networks:
   ems:
-    name: ems-contracts-local-ems
+    name: flex-procure-local-ems
     external: false

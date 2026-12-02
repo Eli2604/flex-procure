@@ -1,7 +1,7 @@
 // End-to-end against a real database, with the model call replaced by canned
 // extractions (everything AFTER the model is real: persistence, site matching,
 // risk, obligations, invoice verification, comparison, notifications).
-//   docker compose ... run --rm -v "$PWD/test:/app/test" contracts node test/e2e-pipeline.mjs
+//   docker compose ... run --rm -v "$PWD/test:/app/test" procure node test/e2e-pipeline.mjs
 import assert from 'node:assert/strict';
 import { initDb, Customer, Site, Contract, Obligation, Invoice, Notification, Document } from '../src/db/models.js';
 import { ingest } from '../src/ingest/pipeline.js';

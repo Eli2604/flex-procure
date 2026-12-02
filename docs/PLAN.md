@@ -1,22 +1,22 @@
 # Plan
 
-## Next 6 hours — from "built and tested locally" to "running on the QNAP with real documents"
+## Go-live runbook — from "built and tested locally" to "running on the QNAP with real documents"
 
 Each block ends with something checkable. Order matters: later blocks need the earlier ones.
 **You** = Eli (needs your accounts, network or judgement), **Claude** = can be done in a session.
 
-| Time | Block | Who | Done when |
+| Step (~time) | Block | Who | Done when |
 |---|---|---|---|
-| 0:00–0:20 | **GitHub.** Create empty private repo `Eli2604/ems-contracts` (no README/licence). Claude adds the remote and pushes `main`. | You → Claude | Repo shows README with the rendered Mermaid diagram; CI run green; `ghcr.io/eli2604/ems-contracts:latest` published |
-| 0:20–1:20 | **QNAP install.** From a machine on the NAS LAN/VPN: `QNAP_HOST=<user>@<nas-ip> bash scripts/qnap-deploy.sh`. Fix first-run issues (Nextcloud app-password command, EMS root password, edge reload). | You + Claude | `/health` shows `db: ok`, `ems.ok: true`, `llm: auto`; UI opens on `:3150`; `contracts_ro` exists on the EMS DB |
-| 1:20–2:00 | **Link check.** Run site sync; confirm customers/sites and EANs match EMS; folders `/Customers/<Customer>/Inbox` appear in Nextcloud; add staff to group `contracts`. | You + Claude | Every EMS site has a folder; a test notification reaches the EMS bell |
-| 2:00–3:30 | **Extraction eval.** 3–5 real (anonymised if needed) documents per type: contract, offer, invoice, advance, receipt, nameplate photo, bank statement. Drop them; record type accuracy, key-field accuracy, which provider answered, escalation reasons, time per document. Tune `CONTRACTS_ESCALATE_CONFIDENCE` / `CONTRACTS_ESCALATE_TYPES`; decide whether to pull a vision model (`CONTRACTS_OLLAMA_VISION_MODEL=qwen2.5vl:3b`, needs the Ollama memory cap raised from 3 GB). | You (documents) + Claude (scoring) | Eval table in `docs/EVAL.md`; thresholds committed |
+| 0:00–0:20 | **GitHub.** Create empty private repo `Eli2604/flex-procure` (no README/licence). Claude adds the remote and pushes `main`. | You → Claude | Repo shows README with the rendered Mermaid diagram; CI run green; `ghcr.io/eli2604/flex-procure:latest` published |
+| 0:20–1:20 | **QNAP install.** From a machine on the NAS LAN/VPN: `QNAP_HOST=<user>@<nas-ip> bash scripts/qnap-deploy.sh`. Fix first-run issues (Nextcloud app-password command, EMS root password, edge reload). | You + Claude | `/health` shows `db: ok`, `ems.ok: true`, `llm: auto`; UI opens on `:3150`; `procure_ro` exists on the EMS DB |
+| 1:20–2:00 | **Link check.** Run site sync; confirm customers/sites and EANs match EMS; folders `/Customers/<Customer>/Inbox` appear in Nextcloud; add staff to group `procure`. | You + Claude | Every EMS site has a folder; a test notification reaches the EMS bell |
+| 2:00–3:30 | **Extraction eval.** 3–5 real (anonymised if needed) documents per type: contract, offer, invoice, advance, receipt, nameplate photo, bank statement. Drop them; record type accuracy, key-field accuracy, which provider answered, escalation reasons, time per document. Tune `PROCURE_ESCALATE_CONFIDENCE` / `PROCURE_ESCALATE_TYPES`; decide whether to pull a vision model (`PROCURE_OLLAMA_VISION_MODEL=qwen2.5vl:3b`, needs the Ollama memory cap raised from 3 GB). | You (documents) + Claude (scoring) | Eval table in `docs/EVAL.md`; thresholds committed |
 | 3:30–4:30 | **Invoice verification on real data.** 2 real electricity invoices for an EMS-measured site: compare line by line, tune tolerances (volume 2 %, price 1 %), check pro-rating against `site_period_costs` coverage. | You + Claude | Both invoices verified with explainable differences or `ok` |
 | 4:30–5:20 | **Degree days for the budget** (open item 7.3): Open-Meteo archive from site lat/lng, Belgian 16.5 °C base, normals; wire into `ems.degreeDays`. Seed one site's 2026 budget. | Claude | Budget screen shows a non-zero weather effect for gas/heat months |
-| 5:20–5:45 | **Backups.** Nightly `mariadb-dump` of `contracts-db` + rsync of `/data/docs` into the NAS backup share. | Claude, you approve target | One restore tested |
+| 5:20–5:45 | **Backups.** Nightly `mariadb-dump` of `procure-db` + rsync of `/data/docs` into the NAS backup share. | Claude, you approve target | One restore tested |
 | 5:45–6:00 | **Handover.** Update README/ARCHITECTURE with what changed; create the Shortcut epic/stories from the backlog below (on your confirmation). | Claude | Stories created; open issues listed |
 
-Risks that can eat the buffer: QNAP Ollama is CPU-only with a 3 GB cap (a long contract on `llama3.2` can take minutes — that's why contracts/offers/invoices escalate by default); the EMS DB root password may not be in the container env if the EMS uses an external database (then create `contracts_ro` by hand — [DEPLOY.md](DEPLOY.md)).
+Risks that can eat the buffer: QNAP Ollama is CPU-only with a 3 GB cap (a long contract on `llama3.2` can take minutes — that's why contracts/offers/invoices escalate by default); the EMS DB root password may not be in the container env if the EMS uses an external database (then create `procure_ro` by hand — [DEPLOY.md](DEPLOY.md)).
 
 ## Backlog — features and stories
 
@@ -113,7 +113,7 @@ Proposed Shortcut epic: **EMS-PROCURE**.
 | # | Story | Est | Status |
 |---|---|---|---|
 | 12.1 | Image (web/worker/mcp), own compose project on `ems_default`, own MariaDB | 2 | ✅ |
-| 12.2 | Stand-alone EMS link: `contracts_ro` + pinned schema contract + boot/sync check | 3 | ✅ tested against an EMS-shaped DB |
+| 12.2 | Stand-alone EMS link: `procure_ro` + pinned schema contract + boot/sync check | 3 | ✅ tested against an EMS-shaped DB |
 | 12.3 | `qnap-deploy.sh` / `qnap-install.sh` | 3 | ✅ not yet run on the NAS |
 | 12.4 | CI: tests + ghcr image | 1 | ✅ activates on push |
 | 12.5 | CI job: verify `src/ems/schema.js` against the latest EMS `main` models | 2 | ⬜ |
