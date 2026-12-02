@@ -133,3 +133,41 @@ label.check input { margin-top: 3px; accent-color: var(--accent); width: 16px; h
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } .drop, .drop-icon { transition: none; } }
 @media (max-width: 720px) { .drop { flex-direction: column; text-align: center; } .uploads li { flex-wrap: wrap; } .uploads .state { margin-left: 0; } }
 .check.inline { align-self: end; padding-bottom: 8px; }
+
+/* ── Category icons & chips ── */
+.cat-ico { width: 18px; height: 18px; flex: 0 0 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; vertical-align: -4px; }
+.cat { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); white-space: nowrap; }
+.cat .cat-ico { color: var(--accent); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: var(--radius-pill); border: 1px solid var(--line-firm);
+  background: var(--card); color: var(--ink); text-decoration: none; font-size: 13.5px; font-weight: 500; }
+.chip:hover { border-color: var(--highlight); }
+.chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.chip.on .cat-ico { color: var(--accent-ink); }
+.chip .count { font-size: 12px; color: var(--muted); font-weight: 600; }
+.chip.on .count { color: var(--accent-ink); opacity: .85; }
+.icon-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.icon-pick label { flex-direction: row; cursor: pointer; }
+.icon-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.icon-pick span { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line-firm); border-radius: var(--radius-sm); color: var(--ink); }
+.icon-pick input:checked + span { border-color: var(--accent); background: color-mix(in srgb, var(--highlight) 14%, transparent); color: var(--accent); }
+.icon-pick input:focus-visible + span { outline: 2px solid var(--highlight); }
+
+/* ── Segmented switch (Budget € / volume) ── */
+.seg { display: inline-flex; border: 1px solid var(--line-firm); border-radius: var(--radius-pill); padding: 3px; background: var(--card); }
+.seg a { padding: 5px 14px; border-radius: var(--radius-pill); text-decoration: none; color: var(--muted); font-weight: 600; font-size: 13.5px; }
+.seg a.on { background: var(--accent); color: var(--accent-ink); }
+
+/* ── Clause & line tables ── */
+.score { display: inline-flex; align-items: center; gap: 8px; min-width: 110px; }
+.score .bar { flex: 1; height: 6px; border-radius: 3px; background: var(--card-alt); overflow: hidden; min-width: 60px; }
+.score .bar i { display: block; height: 100%; background: var(--ok); }
+.score.medium .bar i { background: var(--warn); } .score.high .bar i { background: var(--bad); }
+details.excerpt summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+details.excerpt blockquote { margin: 6px 0 0; padding: 6px 10px; border-left: 3px solid var(--line-firm); color: var(--muted); font-size: 13px; }
+td.exp { color: var(--muted); }
+tr.row-differs td { background: color-mix(in srgb, var(--bad) 6%, var(--card)) !important; }
+.editor { border: 1px solid var(--line); border-radius: var(--radius-md); padding: 12px 14px; margin-top: 12px; background: var(--card-alt); }
+.field-row { display: grid; grid-template-columns: 1fr 1.4fr 2fr auto; gap: 8px; margin-bottom: 6px; }
+@media (max-width: 720px) { .field-row { grid-template-columns: 1fr; } }
+.chip.none:not(.on) { opacity: .6; }

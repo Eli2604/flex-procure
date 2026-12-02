@@ -99,6 +99,19 @@ export const ems = {
 
   energyContract: (siteId) => q(`SELECT id, supplier, startDate, endDate, priceType, variableIndex, utilityType FROM SiteEnergyContracts WHERE siteId = :siteId${tenant()} ORDER BY startDate DESC`, { siteId, ...T() }),
 
+  /** EMS subcontractor register (firms we buy works from). */
+  subcontractors: () => q(`SELECT id, name, vatNumber, email, trades, active FROM Subcontractors WHERE 1=1${tenant()} ORDER BY name`, T()),
+
+  /** Match a quote's firm to the register: VAT number first, then exact name. */
+  async findSubcontractor({ vatNumber, name }) {
+    const rows = await ems.subcontractors();
+    if (!rows) return null;
+    const vat = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^BE0?/, 'BE');
+    const n = (s) => String(s || '').toLowerCase().replace(/\b(bv|nv|bvba|srl|sa|sprl|vof|commv)\b/g, '').replace(/[^a-z0-9]/g, '');
+    return (vatNumber && rows.find((r) => r.vatNumber && vat(r.vatNumber) === vat(vatNumber)))
+      || (name && rows.find((r) => n(r.name) && n(r.name) === n(name))) || null;
+  },
+
   /** Degree days are computed here from site coordinates (see 6h plan); EMS stores none. */
   degreeDays: async () => [],
 

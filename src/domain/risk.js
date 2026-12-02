@@ -4,6 +4,7 @@
 // actually forwards to a customer.
 
 import { indexedShare } from './pricing.js';
+import { scoreClauses } from './clauses.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -59,7 +60,15 @@ export function scoreContractRisk(c, ctx = {}) {
     if (years > 3) add('long_lock_in', Math.min(8, (years - 3) * 3), `Long lock-in of ${years.toFixed(1)} years.`);
   }
 
-  // 7. Missing terms: extraction gaps are a risk in their own right.
+  // 7. Clause-level findings the structured terms don't already cover.
+  for (const cl of scoreClauses(c.clauses || [])) {
+    if (['exclusivity', 'uncapped_liability', 'non_compete', 'penalty', 'volume_commitment'].includes(cl.type) && cl.score >= 6
+      && !factors.some((f) => f.key === `clause_${cl.type}`)) {
+      add(`clause_${cl.type}`, cl.score, `${cl.label}${cl.article ? ` (${cl.article})` : ''}: ${cl.why}`);
+    }
+  }
+
+  // 8. Missing terms: extraction gaps are a risk in their own right.
   const missing = ['endDate', 'priceComponents', 'supplier'].filter((k) =>
     c[k] == null || (Array.isArray(c[k]) && c[k].length === 0));
   if (missing.length) add('missing_terms', 4 * missing.length, `Not found in the document: ${missing.join(', ')}.`);

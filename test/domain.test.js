@@ -151,3 +151,14 @@ test('offers: a re-issued offer supersedes the earlier one from the same supplie
   assert.deepEqual(current.map((o) => o.id).sort(), [2, 3, 4]);
   assert.deepEqual(superseded.map((o) => [o.id, o.supersededBy]), [[1, 3]]);
 });
+
+test('budget: the volume view adds up and splits weather from usage', () => {
+  const m = monthVariance({ month: '2026-01', utility: 'gas', budget: { volume: 100, price: 40 }, actual: { volume: 120, price: 45 },
+    hedge: { volume: 60, price: 38 }, degreeDays: { actual: 400, normal: 350 }, weatherSensitivity: 0.8 });
+  assert.equal(m.volume.variance, 20);
+  assert.equal(m.volume.hedged, 60);
+  assert.ok(Math.abs(m.volume.effects.weather + m.volume.effects.usage - 20) < 0.02);
+  assert.equal(m.volume.effects.weather, 12); // 96 MWh weather-sensitive × (1 − 350/400)
+  const s = budgetSummary([{ month: '2026-01', budget: { volume: 100, price: 40 }, actual: { volume: 120, price: 45 } }, { month: '2026-02', budget: { volume: 80, price: 40 }, actual: { volume: 70, price: 45 } }]);
+  assert.equal(s.volumeTotals.variance, 10);
+});

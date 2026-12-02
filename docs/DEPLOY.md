@@ -53,3 +53,34 @@ Uses the EMS `ollama` container. Text model defaults to `llama3.2` (already pull
 the EMS). For photos/scans locally, set `PROCURE_OLLAMA_VISION_MODEL` (e.g.
 `qwen2.5vl:3b`) and `PROCURE_OLLAMA_PULL_VISION=1`, and raise the EMS
 `OLLAMA_MEM_LIMIT` — the default 3 GB is too small for a vision model plus context.
+
+## 5. Chat from the EMS (Open WebUI)
+
+`procure-mcp` serves the tools as an **OpenAPI tool server** and as **MCP**; both sit on
+the EMS network, so Open WebUI reaches them by container name.
+
+In Open WebUI: **Admin Panel → Settings → Tools** (labelled *Tool Servers* / *External
+Tools* depending on version) → **+**:
+
+| Field | Value |
+|---|---|
+| URL | `http://flex-procure-procure-mcp-1:3151` |
+| OpenAPI spec path | `openapi.json` |
+| Auth | Bearer — `PROCURE_API_TOKEN` from `/share/Container/flex-procure/.env` |
+
+Newer Open WebUI versions also accept an MCP (Streamable HTTP) connection: URL
+`http://flex-procure-procure-mcp-1:3151/mcp`, same bearer token. The EMS's own MCP
+(`mcp-http`, port 3146) can be added the same way, so one chat sees both.
+
+Then in a chat, enable the tool server and pick a model with tool calling (`llama3.2`
+supports it; small models call tools less reliably — try "list my contracts with high
+risk" first). ⚠ Not yet verified against the Open WebUI version the EMS pins
+(v0.11.4-slim): field names in that admin screen may differ.
+
+## 6. Settings that live in the app, not in `.env`
+
+- **Settings → Document sources**: which Nextcloud folders are watched, and whether a
+  folder's subfolders are customers or the folder belongs to one customer (and site).
+  On first boot one source is created from `NEXTCLOUD_ROOT` (default `/Customers`).
+- **Settings → Document categories**: enable/disable built-ins, add your own, pick the
+  icon, who is notified, and extra fields to extract per category.

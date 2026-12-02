@@ -23,3 +23,7 @@ INSERT INTO site_period_costs (siteId, periodKind, periodStart, costEur, importK
   (20, 'month', '2026-10-01', 99999, 900000, 0, 0.11, 'contract', 1, 2);
 INSERT INTO SiteEnergyContracts VALUES (1, 10, 'Gamma Stroom', '2026-01-01', '2027-02-28', 'fixed', NULL, 'electricity', 1);
 INSERT INTO TradingProductPrices (productName, tradeDate, settlement, last) VALUES ('CAL-27-BL', CURDATE() - INTERVAL 30 DAY, 90, 90), ('CAL-27-BL', CURDATE() - INTERVAL 1 DAY, 99, 99), ('CAL-28-BL', CURDATE() - INTERVAL 1 DAY, 85, 85);
+CREATE TABLE Subcontractors (id INT PRIMARY KEY, name VARCHAR(200), vatNumber VARCHAR(40), contactName VARCHAR(200), email VARCHAR(200), phone VARCHAR(40), address VARCHAR(300), countryCode VARCHAR(2), trades JSON, preferenceRank INT, active TINYINT(1), notes TEXT, tenantId INT);
+INSERT INTO Subcontractors (id, name, vatNumber, email, trades, active, tenantId) VALUES
+  (1, 'Elektro Peeters BV', 'BE0456.789.123', 'info@peeters.be', '["electrical"]', 1, 1),
+  (2, 'Other Org Installer', 'BE0999.999.999', 'x@y.be', '["pv"]', 1, 2);

@@ -1,9 +1,9 @@
 // Background jobs. Plain intervals with an in-process "running" guard: one
 // worker container, and a tick that overruns simply skips the next one.
 
-import { listInboxes, readFile, moveTo, mimeFor, ensureCustomerFolders } from '../ingest/nextcloud.js';
+import { listFolder, readFile, moveTo, mimeFor, ensureCustomerFolders } from '../ingest/nextcloud.js';
 import { ingest } from '../ingest/pipeline.js';
-import { Obligation, Contract, Site, Customer } from '../db/models.js';
+import { Obligation, Contract, Site, Customer, WatchFolder } from '../db/models.js';
 import { dueReminders } from '../domain/obligations.js';
 import { notify } from '../notify/index.js';
 import { ems, checkEmsSchema } from '../ems/client.js';
@@ -35,22 +35,32 @@ function every(name, ms, fn, { immediate = true } = {}) {
 
 export async function pollNextcloud() {
   if (!config.nextcloud.password) return { skipped: 'NEXTCLOUD_APP_PASSWORD not set' };
-  const files = await listInboxes();
-  const counts = { extracted: 0, review: 0, duplicate: 0, failed: 0 };
-  for (const f of files) {
-    const buf = await readFile(f.path);
-    const { document, outcome } = await ingest(buf, {
-      fileName: f.fileName, mime: mimeFor(f.fileName, f.mime), source: 'nextcloud', sourcePath: f.path,
-      customerFolder: f.customerFolder, siteFolder: f.siteFolder,
-    });
-    counts[outcome]++;
-    const year = (document.documentDate || new Date().toISOString()).slice(0, 4);
-    const sub = outcome === 'extracted' || outcome === 'duplicate'
-      ? `Archive/${document.docType || 'other'}/${year}` : 'Review';
-    const moved = await moveTo(f.path, f.customerFolder, sub);
-    await document.update({ sourcePath: moved });
+  const folders = await WatchFolder.findAll({ where: { enabled: true } });
+  const counts = { files: 0, extracted: 0, review: 0, duplicate: 0, failed: 0 };
+  for (const folder of folders) {
+    const per = { files: 0, extracted: 0, review: 0, duplicate: 0, failed: 0 };
+    try {
+      const files = await listFolder(folder.get({ plain: true }));
+      for (const f of files) {
+        const buf = await readFile(f.path);
+        const { document, outcome } = await ingest(buf, {
+          fileName: f.fileName, mime: mimeFor(f.fileName, f.mime), source: 'nextcloud', sourcePath: f.path,
+          customerFolder: f.customerFolder, siteFolder: f.siteFolder, customerId: f.customerId, siteId: f.siteId,
+        });
+        per.files++; per[outcome]++;
+        const year = (document.documentDate || new Date().toISOString()).slice(0, 4);
+        const sub = outcome === 'extracted' || outcome === 'duplicate'
+          ? `Archive/${document.docType || 'other'}/${year}` : 'Review';
+        const moved = await moveTo(f.path, f.base, sub);
+        await document.update({ sourcePath: moved });
+      }
+      await folder.update({ lastPolledAt: new Date(), lastResult: per });
+    } catch (e) {
+      await folder.update({ lastPolledAt: new Date(), lastResult: { error: e.message } });
+    }
+    for (const k of Object.keys(counts)) counts[k] += per[k] || 0;
   }
-  return { files: files.length, ...counts };
+  return { folders: folders.length, ...counts };
 }
 
 export async function remindObligations() {

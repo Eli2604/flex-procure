@@ -27,6 +27,16 @@ function bindFilters(extra = {}) {
   f?.addEventListener('change', () => setQs({ ...extra, ...Object.fromEntries(new FormData(f)) }));
 }
 
+// Categories (Settings → Categories): label + icon per docType, cached per page load.
+let catList = null;
+async function loadCats(fresh = false) {
+  if (!catList || fresh) catList = (await api('categories')).categories;
+  return catList;
+}
+const catOf = (key) => (catList || []).find((c) => c.key === key);
+const catIcon = (key) => `<svg class="cat-ico" aria-hidden="true"><use href="#cat-${esc(catOf(key)?.icon || (key ? 'tag' : 'other'))}"/></svg>`;
+const catTag = (key) => `<span class="cat">${catIcon(key)}${esc(catOf(key)?.label || KIND_LABEL[key] || key || 'Unclassified')}</span>`;
+
 // ── screens ──
 const routes = {
   '': async () => {
@@ -42,7 +52,16 @@ const routes = {
 
   documents: async () => {
     const p = qs();
-    const docs = await api(`documents?${p}`);
+    const [docs, counts] = await Promise.all([api(`documents?${p}`), api('documents/counts'), loadCats()]);
+    const total = Object.values(counts).reduce((s, n) => s + n, 0);
+    const chipHref = (type) => `#/documents?${new URLSearchParams([...p.entries()].filter(([k]) => k !== 'type').concat(type ? [['type', type]] : []))}`;
+    const chips = `<nav class="chips" aria-label="Filter by category">
+      <a class="chip ${p.get('type') ? '' : 'on'}" href="${chipHref('')}">All <span class="count">${total}</span></a>
+      ${catList.filter((c) => counts[c.key] || c.enabled)
+    // Categories that hold documents first (most first), then the empty ones, dimmed.
+    .sort((a, b) => (counts[b.key] || 0) - (counts[a.key] || 0) || a.label.localeCompare(b.label))
+    .map((c) => `<a class="chip ${p.get('type') === c.key ? 'on' : ''} ${counts[c.key] ? '' : 'none'}" href="${chipHref(c.key)}" title="${esc(c.description || '')}">${catIcon(c.key)}${esc(c.label)} <span class="count">${counts[c.key] || 0}</span></a>`).join('')}
+    </nav>`;
     view.innerHTML = `<h1>Documents</h1>
       <div class="drop" id="drop" role="button" tabindex="0" aria-label="Add documents: drop files here or press Enter to browse">
         <svg class="drop-icon" aria-hidden="true"><use href="#i-upload"/></svg>
@@ -51,11 +70,12 @@ const routes = {
         <input type="file" id="file" multiple accept="${ACCEPT}" hidden>
       </div>
       <ul class="uploads" id="uploads"></ul>
-      <form class="filters"><label>Search<input name="q" value="${esc(p.get('q') || '')}"></label>
-        <label>Type<select name="type"><option value="">All</option>${['contract', 'offer', 'invoice', 'credit_note', 'advance_payment', 'bank_statement', 'receipt', 'asset_nameplate', 'installation_picture', 'asset_guarantee', 'other'].map((t) => `<option ${p.get('type') === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label></form>
-      <div class="wrap"><table><tr><th>Date</th><th>Title</th><th>Type</th><th>Industry</th><th>Customer / site</th><th>Status</th></tr>
-      ${docs.map((d) => `<tr><td>${esc(d.documentDate || d.createdAt?.slice(0, 10))}</td><td><a href="#/document?id=${d.id}">${esc(d.title || d.fileName)}</a></td>
-        <td>${esc(d.docType)}</td><td>${esc(d.industry)}</td><td>${esc([d.Customer?.name, d.Site?.name].filter(Boolean).join(' / '))}</td><td>${pill(d.status)}</td></tr>`).join('')}</table></div>`;
+      ${chips}
+      <form class="filters"><input type="hidden" name="type" value="${esc(p.get('type') || '')}"><label>Search<input name="q" value="${esc(p.get('q') || '')}" placeholder="Title, supplier, file name"></label></form>
+      ${docs.length ? `<div class="wrap"><table><tr><th>Category</th><th>Title</th><th>Date</th><th>Industry</th><th>Customer / site</th><th>Status</th></tr>
+      ${docs.map((d) => `<tr><td>${catTag(d.docType)}</td><td><a href="#/document?id=${d.id}">${esc(d.title || d.fileName)}</a></td>
+        <td>${esc(d.documentDate || d.createdAt?.slice(0, 10))}</td><td>${esc(d.industry || '')}</td><td>${esc([d.Customer?.name, d.Site?.name].filter(Boolean).join(' / '))}</td><td>${pill(d.status)}</td></tr>`).join('')}</table></div>`
+      : `<div class="card empty">${total ? 'No documents match this filter. <a href="#/documents">Show all →</a>' : 'No documents yet — drop the first ones above.'}</div>`}`;
     bindFilters();
     const drop = $('#drop');
     const input = $('#file');
@@ -77,7 +97,7 @@ const routes = {
           const j = await r.json();
           if (!r.ok) throw new Error(j.error || r.statusText);
           const [label, cls] = OUTCOME[j.outcome] || [j.outcome, 'info'];
-          state.innerHTML = `${pill(label, cls)} ${j.docType ? `<a href="#/document?id=${j.id}">${esc(KIND_LABEL[j.docType] || j.docType)}</a>` : ''}${j.error ? ` <span class="muted" title="${esc(j.error)}">${esc(j.error.length > 70 ? `${j.error.slice(0, 70)}…` : j.error)}</span>` : ''}`;
+          state.innerHTML = `${pill(label, cls)} ${j.docType ? `<a href="#/document?id=${j.id}">${catTag(j.docType)}</a>` : ''}${j.error ? ` <span class="muted" title="${esc(j.error)}">${esc(j.error.length > 70 ? `${j.error.slice(0, 70)}…` : j.error)}</span>` : ''}`;
         } catch (e) {
           state.innerHTML = `${pill('Upload failed', 'failed')} <span class="muted">${esc(e.message)}</span>`;
         }
@@ -97,12 +117,25 @@ const routes = {
   },
 
   document: async () => {
-    const d = await api(`documents/${qs().get('id')}`);
-    view.innerHTML = `<h1>${esc(d.title || d.fileName)}</h1>
-      <p>${pill(d.docType || '?', '')} ${pill(d.industry || '?', '')} ${pill(d.status)} <span class="muted">confidence ${Math.round((d.confidence || 0) * 100)}% · ${esc(d.model || '')}</span></p>
+    const [d] = await Promise.all([api(`documents/${qs().get('id')}`), loadCats()]);
+    const x = d.extraction || {};
+    const cat = catOf(d.docType);
+    const custom = (cat?.fields || []).map((f) => [f.label, (x.customFields || []).find((c) => c.key === f.key)?.value]);
+    const w = x.works;
+    const works = w ? await api(`works-quotes`).then((all) => all.find((q) => q.DocumentId === d.id)).catch(() => null) : null;
+    const linked = x.contract ? await api('contracts').then((all) => all.find((c) => c.DocumentId === d.id)).catch(() => null) : null;
+    view.innerHTML = `<h1>${catIcon(d.docType)} ${esc(d.title || d.fileName)}</h1>
+      <p>${catTag(d.docType)} ${pill(d.industry || '?', '')} ${pill(d.status)} <span class="muted">confidence ${Math.round((d.confidence || 0) * 100)}% · ${esc(d.model || '')}</span></p>
       <p>${esc(d.summary)}</p><p><a href="api/documents/${d.id}/file" target="_blank">Open original</a> · <span class="muted">${esc(d.sourcePath || '')}</span></p>
       ${d.error ? `<p class="failed">${esc(d.error)}</p>` : ''}
-      <h2>Extracted data</h2><pre>${esc(JSON.stringify(d.extraction, null, 2))}</pre>`;
+      ${(x.warnings || []).length ? `<div class="card"><b>Notes from the reader</b><ul>${x.warnings.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></div>` : ''}
+      ${custom.length ? `<h2>${esc(cat.label)} fields</h2><div class="grid">${custom.map(([l, v]) => kv(l, v ?? '—')).join('')}</div>` : ''}
+      ${w ? `<h2>Subcontractor quote</h2>
+        <div class="grid">${kv('Subcontractor', w.subcontractor)}${kv('In EMS register', works?.emsSubcontractorId ? 'yes ✓' : 'no — new firm')}${kv('Quoted', w.quotedAt)}${kv('Valid until', w.validUntil)}${kv('Total excl. VAT', eur(w.totalExclVat))}${kv('Warranty', w.warrantyMonths ? `${w.warrantyMonths} months` : '—')}</div>
+        <p>${esc(w.scope || '')}</p>
+        <div class="wrap"><table><tr><th>Line</th><th class="n">Qty</th><th>Unit</th><th class="n">Unit price</th><th class="n">Amount</th></tr>${(w.lines || []).map((l) => `<tr><td>${esc(l.description)}</td><td class="n">${l.quantity ?? ''}</td><td>${esc(l.unit || '')}</td><td class="n">${l.unitPrice ?? ''}</td><td class="n">${eur(l.amount)}</td></tr>`).join('')}</table></div>` : ''}
+      ${linked ? `<p><a href="#/contract?id=${linked.id}">${esc(linked.kind === 'offer' ? 'Offer' : 'Contract')}: terms, risk and clause review →</a></p>` : ''}
+      <details class="excerpt"><summary>All extracted data (JSON)</summary><pre>${esc(JSON.stringify(x, null, 2))}</pre></details>`;
   },
 
   offers: async () => {
@@ -146,6 +179,14 @@ const routes = {
       <h2>Price components</h2><div class="wrap"><table><tr><th>Name</th><th>Kind</th><th>Unit</th><th class="n">Price</th><th>Index</th><th class="n">Coef.</th><th class="n">Adder</th><th>Formula</th></tr>
       ${(t.priceComponents || []).map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.kind)}</td><td>${esc(p.unit)}</td><td class="n">${p.unitPrice ?? ''}</td><td>${esc(p.index || '')}</td><td class="n">${p.coefficient ?? ''}</td><td class="n">${p.adder ?? ''}</td><td>${esc(p.formula || '')}</td></tr>`).join('')}</table></div>
       <h2>Risk factors</h2><ul>${(c.riskFactors || []).map((f) => `<li><b>+${f.points}</b> ${esc(f.reason)}</li>`).join('') || '<li class="muted">None</li>'}</ul>
+      <h2>Clause review</h2>
+      ${(c.clauseRisks || []).length ? `<p class="muted">Every clause the reader found, scored 0–10 for exposure from the customer's side, highest first. The reasoning and the ask are written for a negotiation.</p>
+      <div class="wrap"><table><tr><th>Clause</th><th>Article</th><th>Value</th><th>Exposure</th><th>Why it matters</th><th>What to ask</th></tr>
+      ${c.clauseRisks.map((cl) => `<tr><td><b>${esc(cl.label)}</b><div class="muted small">${esc(cl.summary)}</div>${cl.excerpt ? `<details class="excerpt"><summary>Text</summary><blockquote>${esc(cl.excerpt)}</blockquote></details>` : ''}</td>
+        <td>${esc(cl.article || '—')}</td><td>${esc(cl.value || '—')}</td>
+        <td><span class="score ${cl.severity}"><span class="bar"><i style="width:${cl.score * 10}%"></i></span><b>${cl.score}</b></span></td>
+        <td>${esc(cl.why)}</td><td>${esc(cl.ask)}</td></tr>`).join('')}</table></div>`
+      : '<div class="card empty">No clauses were extracted for this document. Documents read before clause review existed can be re-read by dropping them again.</div>'}
       <h2>Obligations</h2>${obligationsTable(c.Obligations || [])}
       <h2>Key terms</h2><ul>${(t.keyTerms || []).map((k) => `<li>${esc(k)}</li>`).join('')}</ul>
       <p><a href="#/document?id=${c.DocumentId}">Source document</a></p>`;
@@ -156,18 +197,31 @@ const routes = {
     if (!p.get('site')) { if (!sites.length) sites = await api('sites'); if (sites[0]) return setQs({ site: sites[0].id, utility: 'electricity' }); }
     const b = await api(`budget?${p}`);
     const T = b.totals;
+    const V = b.volumeTotals || { unit: 'MWh', effects: {} };
+    const vol = p.get('view') === 'volume';
+    const u = V.unit || 'MWh';
+    const qty = (x) => (x == null ? '—' : `${num(x, 1)} ${u}`);
+    const viewHref = (v) => `#/budget?${new URLSearchParams([...p.entries()].filter(([k]) => k !== 'view').concat(v === 'volume' ? [['view', 'volume']] : []))}`;
     view.innerHTML = `<h1>Budget — ${esc(b.site || '')} ${esc(b.utility)} ${b.year}</h1>
-      <form class="filters">${await siteSelect(p.get('site'), { all: false })}${utilSelect(p.get('utility') || 'electricity')}<label>Year<input type="number" name="year" value="${b.year}" style="width:90px"></label></form>
-      <div class="grid">${kpi(eur(T.budget), 'budget YTD')}${kpi(eur(T.advance), 'advances YTD')}${kpi(eur(T.actual), 'actual YTD')}${kpi(eur(T.variance), 'variance vs budget')}${kpi(eur(T.advanceGap), T.advanceGap >= 0 ? 'refund expected' : 'top-up expected')}</div>
+      <form class="filters">${await siteSelect(p.get('site'), { all: false })}${utilSelect(p.get('utility') || 'electricity')}<label>Year<input type="number" name="year" value="${b.year}" style="width:90px"></label>
+        <input type="hidden" name="view" value="${vol ? 'volume' : ''}">
+        <span class="seg" role="tablist" aria-label="Compare in"><a href="${viewHref('eur')}" class="${vol ? '' : 'on'}" role="tab" aria-selected="${!vol}">€ amount</a><a href="${viewHref('volume')}" class="${vol ? 'on' : ''}" role="tab" aria-selected="${vol}">Volume (${u})</a></span></form>
+      ${vol
+    ? `<div class="grid">${kpi(qty(V.budget), 'budget volume YTD')}${kpi(qty(V.actual), 'actual volume YTD')}${kpi(qty(V.hedged), 'hedged volume YTD')}${kpi(qty(V.variance), 'difference vs budget')}</div>
+      <div class="card"><canvas id="bud"></canvas></div>
+      <h2>Difference explained (YTD)</h2><div class="grid">${kpi(qty(V.effects.weather), 'weather')}${kpi(qty(V.effects.usage), 'usage')}</div>
+      <h2>Monthly</h2><div class="wrap"><table><tr><th>Month</th><th class="n">Budget</th><th class="n">Actual</th><th>Source</th><th class="n">Hedged</th><th class="n">Difference</th><th>Why</th></tr>
+      ${b.rows.map((m) => `<tr><td>${m.month}</td><td class="n">${qty(m.volume.budget)}</td><td class="n">${qty(m.volume.actual)}</td><td>${esc(m.actualSource || '')}</td><td class="n">${qty(m.volume.hedged)}</td><td class="n">${qty(m.volume.variance)}</td><td>${m.volume.explanation.map(esc).join('<br>')}</td></tr>`).join('')}</table></div>`
+    : `<div class="grid">${kpi(eur(T.budget), 'budget YTD')}${kpi(eur(T.advance), 'advances YTD')}${kpi(eur(T.actual), 'actual YTD')}${kpi(eur(T.variance), 'variance vs budget')}${kpi(eur(T.advanceGap), T.advanceGap >= 0 ? 'refund expected' : 'top-up expected')}</div>
       <div class="card"><canvas id="bud"></canvas></div>
       <h2>Variance explained (YTD)</h2><div class="grid">${kpi(eur(T.effects.weather), 'weather')}${kpi(eur(T.effects.usage), 'usage')}${kpi(eur(T.effects.market), 'market (open position)')}${kpi(eur(T.effects.hedge), 'hedge vs budget')}</div>
       <h2>Monthly</h2><div class="wrap"><table><tr><th>Month</th><th class="n">Budget</th><th class="n">Advance</th><th class="n">Actual</th><th>Source</th><th class="n">Hedged</th><th class="n">Variance</th><th>Why</th></tr>
-      ${b.rows.map((m) => `<tr><td>${m.month}</td><td class="n">${eur(m.budget)}</td><td class="n">${eur(m.advance)}</td><td class="n">${eur(m.actual)}</td><td>${esc(m.actualSource || '')}</td><td class="n">${Math.round(m.hedged.share * 100)}%</td><td class="n">${eur(m.variance)}</td><td>${m.explanation.map(esc).join('<br>')}</td></tr>`).join('')}</table></div>`;
+      ${b.rows.map((m) => `<tr><td>${m.month}</td><td class="n">${eur(m.budget)}</td><td class="n">${eur(m.advance)}</td><td class="n">${eur(m.actual)}</td><td>${esc(m.actualSource || '')}</td><td class="n">${Math.round(m.hedged.share * 100)}%</td><td class="n">${eur(m.variance)}</td><td>${m.explanation.map(esc).join('<br>')}</td></tr>`).join('')}</table></div>`}`;
     bindFilters();
-    chart('bud', { type: 'bar', data: { labels: b.rows.map((m) => m.month), datasets: [
-      { label: 'Budget', data: b.rows.map((m) => m.budget) }, { label: 'Advance', data: b.rows.map((m) => m.advance) },
-      { label: 'Actual', data: b.rows.map((m) => m.actual) },
-    ] } });
+    chart('bud', { type: 'bar', data: { labels: b.rows.map((m) => m.month), datasets: vol
+      ? [{ label: 'Budget', data: b.rows.map((m) => m.volume.budget) }, { label: 'Actual', data: b.rows.map((m) => m.volume.actual) }, { label: 'Hedged', data: b.rows.map((m) => m.volume.hedged) }]
+      : [{ label: 'Budget', data: b.rows.map((m) => m.budget) }, { label: 'Advance', data: b.rows.map((m) => m.advance) }, { label: 'Actual', data: b.rows.map((m) => m.actual) }],
+    }, options: { scales: { y: { title: { display: true, text: vol ? u : '€' } } } } });
   },
 
   invoices: async () => {
@@ -188,11 +242,19 @@ const routes = {
     view.innerHTML = `<h1>Invoice ${esc(i.number)} — ${esc(i.supplierName)}</h1>
       <p>${pill(i.verificationStatus)} ${esc(v.summary || '')}</p>
       <p><button id="reverify" class="ghost">Re-verify against EMS</button> <button id="dispute">Open dispute</button> <a href="#/document?id=${i.DocumentId}">Source document</a></p>
-      <h2>Lines: EMS vs. invoice</h2><div class="wrap"><table><tr><th>Line</th><th>Category</th><th class="n">Qty</th><th>Unit</th><th class="n">Unit price</th><th class="n">Amount</th><th>Check</th></tr>
-      ${(v.lines || []).map((l) => `<tr><td>${esc(l.description)}</td><td>${esc(l.category)}</td><td class="n">${l.quantity ?? ''}</td><td>${esc(l.unit || '')}</td><td class="n">${l.unitPrice ?? ''}</td><td class="n">${eur(l.amount)}</td>
-        <td>${l.issues.length ? l.issues.map((x) => `<div class="differs">${esc(x.message)}${x.delta != null ? ` (${eur(x.delta)})` : ''}</div>`).join('') : pill('ok')}</td></tr>`).join('')}</table></div>
-      ${v.findings?.length ? `<h2>Totals</h2><ul>${v.findings.map((f) => `<li class="differs">${esc(f.message)}</li>`).join('')}</ul>` : ''}
+      ${v.counts ? `<div class="grid">${kpi(v.lines.length, 'lines')}${kpi(v.counts.ok || 0, 'match')}${kpi(v.counts.differs || 0, 'differ')}${kpi(v.counts.not_checked || 0, 'regulated (not checked)')}${kpi(eur(v.impact), 'estimated impact')}</div>` : ''}
+      <h2>Line by line: billed vs. expected</h2>
+      <p class="toolbar"><label class="check inline"><input type="checkbox" id="onlyDiff"><span>Only lines that differ</span></label></p>
+      <div class="wrap"><table id="lines"><tr><th>#</th><th>Line</th><th class="n">Billed qty</th><th class="n">Expected qty</th><th class="n">Billed price</th><th class="n">Expected price</th><th class="n">Billed</th><th class="n">Expected</th><th class="n">Δ</th><th>Check</th></tr>
+      ${(v.lines || []).map((l) => `<tr class="row-${l.status}" data-status="${l.status}"><td>${l.index + 1}</td>
+        <td>${esc(l.description)}<div class="muted small">${esc(l.category)}${l.expected?.basis ? ` · ${esc(l.expected.basis)}` : ''}</div></td>
+        <td class="n">${l.quantity ?? ''} ${esc(l.unit || '')}</td><td class="n exp">${l.expected?.quantity ?? '—'}</td>
+        <td class="n">${l.unitPrice ?? ''}</td><td class="n exp">${l.expected?.unitPrice ?? '—'}</td>
+        <td class="n">${eur(l.amount)}</td><td class="n exp">${eur(l.expected?.amount)}</td><td class="n">${l.delta != null && Math.abs(l.delta) >= 0.01 ? eur(l.delta) : ''}</td>
+        <td>${l.issues.length ? l.issues.map((x) => `<div class="differs">${esc(x.message)}${x.delta != null ? ` (${eur(x.delta)})` : ''}</div>`).join('') : pill({ ok: 'ok', not_checked: 'regulated', unverified: 'no EMS data' }[l.status] || l.status, l.status === 'ok' ? 'ok' : 'info')}</td></tr>`).join('')}</table></div>
+      ${v.findings?.length ? `<h2>Other findings</h2><ul>${v.findings.map((f) => `<li class="differs">${esc(f.message)}${f.delta != null ? ` (${eur(f.delta)})` : ''}</li>`).join('')}</ul>` : ''}
       <p class="muted">EMS coverage of the period: ${v.context?.measuredCoverage != null ? `${Math.round(v.context.measuredCoverage * 100)}%` : 'n/a'}.</p>`;
+    $('#onlyDiff').onchange = (e) => $('#lines').querySelectorAll('tr[data-status]').forEach((tr) => { tr.hidden = e.target.checked && tr.dataset.status !== 'differs'; });
     $('#reverify').onclick = async () => { await api(`invoices/${id}/verify`, { method: 'POST' }); render(); };
     $('#dispute').onclick = async () => { const notes = prompt('Dispute note for the supplier'); if (notes != null) { await api(`invoices/${id}/dispute`, { method: 'POST', body: JSON.stringify({ notes }) }); render(); } };
   },
@@ -309,9 +371,145 @@ const routes = {
         await api('users', { method: 'POST', body: JSON.stringify({ email: f.get('email'), name: f.get('name'), roles, password: f.get('password') || undefined }) });
         render();
       };
+      await adminCategories(meNow.allRoles);
+      await adminSources();
     }
   },
 };
+
+// ── Settings → Categories (admin) ──
+async function adminCategories(allRoles) {
+  const { categories, icons } = await api('categories');
+  catList = categories;
+  const sec = document.createElement('section');
+  sec.className = 'card settings-block';
+  sec.innerHTML = `<h2>Document categories</h2>
+    <p class="muted">What the reader looks for, the icon it gets, who is told, and which extra data to pull out. Built-in categories can be switched off, not deleted.</p>
+    <div class="wrap"><table><tr><th>Category</th><th>On</th><th>Notify</th><th>Extra fields</th><th></th></tr>
+    ${categories.map((c) => `<tr><td>${catTag(c.key)}<div class="muted small">${esc(c.description || '')}</div></td>
+      <td><input type="checkbox" data-toggle="${esc(c.key)}" ${c.enabled ? 'checked' : ''} aria-label="Enable ${esc(c.label)}"></td>
+      <td>${(c.roles || []).map((r) => pill(r, 'info')).join(' ')}</td><td>${(c.fields || []).map((f) => esc(f.label)).join(', ') || '<span class="muted">—</span>'}</td>
+      <td class="n"><button class="ghost" data-cat="${esc(c.key)}">Edit</button></td></tr>`).join('')}</table></div>
+    <p><button class="ghost" id="catNew">+ Add category</button></p>
+    <form class="editor" id="catForm" hidden></form>`;
+  view.append(sec);
+
+  const form = sec.querySelector('#catForm');
+  const fieldRow = (f = {}) => `<div class="field-row"><input name="f_label" placeholder="Field, e.g. Policy number" value="${esc(f.label || '')}"><input name="f_key" placeholder="key (auto)" value="${esc(f.key || '')}"><input name="f_desc" placeholder="Hint for the reader (optional)" value="${esc(f.description || '')}"><button type="button" class="ghost" data-rm>Remove</button></div>`;
+  const open = (c) => {
+    const isNew = !c;
+    c ||= { label: '', description: '', icon: 'tag', roles: [], fields: [], enabled: true };
+    form.hidden = false;
+    form.innerHTML = `<h3>${isNew ? 'New category' : `Edit ${esc(c.label)}`}</h3>
+      <div class="filters"><label>Name<input name="label" required value="${esc(c.label)}"></label>
+        <label style="flex:1">What it is (helps the reader recognise it)<input name="description" value="${esc(c.description || '')}" style="width:100%"></label></div>
+      <fieldset><legend>Icon</legend><div class="icon-pick">${icons.map((i) => `<label title="${i}"><input type="radio" name="icon" value="${i}" ${c.icon === i ? 'checked' : ''}><span><svg class="cat-ico"><use href="#cat-${i}"/></svg></span></label>`).join('')}</div></fieldset>
+      <fieldset><legend>Notify by default</legend><div class="kinds">${allRoles.map((r) => `<label class="check"><input type="checkbox" name="role" value="${r}" ${(c.roles || []).includes(r) ? 'checked' : ''}><span>${r}</span></label>`).join('')}</div></fieldset>
+      <fieldset><legend>Extra fields to extract</legend><div id="fields">${(c.fields || []).map(fieldRow).join('')}</div>
+        <button type="button" class="ghost" id="addField">+ Field</button></fieldset>
+      <p><button>Save category</button> <button type="button" class="ghost" id="catCancel">Cancel</button>${!isNew && !c.builtin ? ' <button type="button" class="ghost" id="catDelete">Delete category</button>' : ''} <span class="muted" id="catMsg"></span></p>`;
+    form.querySelector('#addField').onclick = () => form.querySelector('#fields').insertAdjacentHTML('beforeend', fieldRow());
+    form.querySelector('#fields').onclick = (e) => { if (e.target.dataset.rm != null) e.target.closest('.field-row').remove(); };
+    form.querySelector('#catCancel').onclick = () => { form.hidden = true; };
+    form.querySelector('#catDelete')?.addEventListener('click', async () => {
+      if (!confirm(`Delete category "${c.label}"? Documents already filed under it keep their label.`)) return;
+      await api(`categories/${encodeURIComponent(c.key)}`, { method: 'DELETE' }); render();
+    });
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const fields = [...form.querySelectorAll('.field-row')].map((r) => ({ label: r.querySelector('[name=f_label]').value, key: r.querySelector('[name=f_key]').value, description: r.querySelector('[name=f_desc]').value })).filter((f) => f.label.trim());
+      const body = JSON.stringify({ label: fd.get('label'), description: fd.get('description'), icon: fd.get('icon') || 'tag', roles: fd.getAll('role'), fields });
+      try {
+        await api(isNew ? 'categories' : `categories/${encodeURIComponent(c.key)}`, { method: isNew ? 'POST' : 'PUT', body });
+        await loadCats(true); render();
+      } catch (err) { form.querySelector('#catMsg').textContent = err.message; }
+    };
+    form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+  sec.querySelectorAll('[data-cat]').forEach((b) => (b.onclick = () => open(categories.find((c) => c.key === b.dataset.cat))));
+  sec.querySelector('#catNew').onclick = () => open(null);
+  sec.querySelectorAll('[data-toggle]').forEach((t) => (t.onchange = async () => {
+    await api(`categories/${encodeURIComponent(t.dataset.toggle)}`, { method: 'PUT', body: JSON.stringify({ enabled: t.checked }) });
+    await loadCats(true);
+  }));
+}
+
+// ── Settings → Document sources (admin) ──
+async function adminSources() {
+  const [sources, customers] = await Promise.all([api('sources'), api('customers')]);
+  const sec = document.createElement('section');
+  sec.className = 'card settings-block';
+  const linkText = (s) => (s.mode === 'customer'
+    ? `One customer: <b>${esc(s.Customer?.name || '?')}</b>${s.Site ? ` / ${esc(s.Site.name)}` : ''}`
+    : 'Each subfolder is a customer (<code>&lt;Customer&gt;/Inbox</code>, <code>&lt;Customer&gt;/&lt;Site&gt;/Inbox</code>)');
+  sec.innerHTML = `<h2>Document sources (Nextcloud)</h2>
+    <p class="muted">Folders the worker picks documents from every few minutes. Processed files move to <code>Archive/&lt;category&gt;/&lt;year&gt;</code>, unreadable ones to <code>Review</code>, next to where they were found.</p>
+    ${sources.length ? `<div class="wrap"><table><tr><th>Folder</th><th>Linked to</th><th>On</th><th>Last run</th><th></th></tr>
+    ${sources.map((s) => `<tr><td><b>${esc(s.label || s.path)}</b><div class="muted small"><code>${esc(s.path)}</code></div></td><td>${linkText(s)}</td>
+      <td><input type="checkbox" data-src-toggle="${s.id}" ${s.enabled ? 'checked' : ''} aria-label="Enable ${esc(s.path)}"></td>
+      <td class="muted small">${s.lastPolledAt ? `${esc(s.lastPolledAt.slice(0, 16).replace('T', ' '))}<br>${esc(s.lastResult?.error || `${s.lastResult?.files ?? 0} file(s)`)}` : 'never'}</td>
+      <td class="n"><button class="ghost" data-src-edit="${s.id}">Edit</button></td></tr>`).join('')}</table></div>` : '<div class="card empty">No folders yet.</div>'}
+    <p><button class="ghost" id="srcNew">+ Add folder</button></p>
+    <form class="editor" id="srcForm" hidden></form>`;
+  view.append(sec);
+  const form = sec.querySelector('#srcForm');
+  const open = (s) => {
+    const isNew = !s;
+    s ||= { path: '', label: '', mode: 'customers', enabled: true };
+    form.hidden = false;
+    form.innerHTML = `<h3>${isNew ? 'Add folder' : `Edit ${esc(s.label || s.path)}`}</h3>
+      <div class="filters"><label style="flex:1">Nextcloud folder<input name="path" required value="${esc(s.path)}" placeholder="/Customers" style="width:100%"></label>
+        <button type="button" class="ghost" id="browseBtn">Browse…</button><label>Label<input name="label" value="${esc(s.label || '')}"></label></div>
+      <div class="card" id="browser" hidden></div>
+      <fieldset><legend>How files in this folder are linked</legend>
+        <label class="check"><input type="radio" name="mode" value="customers" ${s.mode !== 'customer' ? 'checked' : ''}><span><b>Each subfolder is a customer</b><br><span class="muted">Files are taken from &lt;Customer&gt;/Inbox and &lt;Customer&gt;/&lt;Site&gt;/Inbox; customers are matched or created by folder name.</span></span></label>
+        <label class="check"><input type="radio" name="mode" value="customer" ${s.mode === 'customer' ? 'checked' : ''}><span><b>This whole folder belongs to one customer</b><br><span class="muted">Every file below it is filed for the customer (and site) chosen here.</span></span></label>
+        <div class="filters" id="custPick"><label>Customer<select name="customerId"><option value="">—</option>${customers.map((c) => `<option value="${c.id}" ${s.CustomerId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+          <label>Site (optional)<select name="siteId"><option value="">Any / match by content</option></select></label></div>
+      </fieldset>
+      <p><button>Save folder</button> <button type="button" class="ghost" id="srcCancel">Cancel</button>${isNew ? '' : ' <button type="button" class="ghost" id="srcDelete">Remove</button>'} <span class="muted" id="srcMsg"></span></p>`;
+    const cust = form.customerId; const site = form.siteId;
+    const fillSites = () => {
+      const c = customers.find((x) => String(x.id) === cust.value);
+      site.innerHTML = `<option value="">Any / match by content</option>${(c?.Sites || []).map((x) => `<option value="${x.id}" ${s.SiteId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}`;
+    };
+    const syncMode = () => { form.querySelector('#custPick').hidden = form.mode.value !== 'customer'; };
+    cust.onchange = fillSites; fillSites();
+    form.querySelectorAll('input[name=mode]').forEach((r) => (r.onchange = syncMode)); syncMode();
+    const browser = form.querySelector('#browser');
+    const browseTo = async (p) => {
+      browser.hidden = false; browser.innerHTML = '<span class="muted">Loading…</span>';
+      try {
+        const r = await api(`nextcloud/browse?path=${encodeURIComponent(p || '/')}`);
+        const up = r.path.replace(/\/[^/]+\/?$/, '') || '/';
+        browser.innerHTML = `<div class="toolbar"><b><code>${esc(r.path)}</code></b> <button type="button" class="ghost" data-use="${esc(r.path)}">Use this folder</button>${r.path !== '/' ? ` <a href="#" data-go="${esc(up)}">↑ up</a>` : ''}</div>
+          <ul class="uploads">${r.folders.map((f) => `<li><svg aria-hidden="true"><use href="#cat-other"/></svg><a href="#" data-go="${esc(f.path)}">${esc(f.name)}</a></li>`).join('') || '<li class="muted">No subfolders</li>'}</ul>`;
+      } catch (err) { browser.innerHTML = `<span class="failed">${esc(err.message)}</span>`; }
+    };
+    form.querySelector('#browseBtn').onclick = () => browseTo(form.path.value || '/');
+    browser.onclick = (e) => {
+      const go = e.target.closest('[data-go]'); const use = e.target.closest('[data-use]');
+      if (go) { e.preventDefault(); browseTo(go.dataset.go); }
+      if (use) { form.path.value = use.dataset.use; browser.hidden = true; }
+    };
+    form.querySelector('#srcCancel').onclick = () => { form.hidden = true; };
+    form.querySelector('#srcDelete')?.addEventListener('click', async () => {
+      if (!confirm(`Stop picking documents from ${s.path}? Files already filed stay where they are.`)) return;
+      await api(`sources/${s.id}`, { method: 'DELETE' }); render();
+    });
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const body = JSON.stringify({ path: fd.get('path'), label: fd.get('label'), mode: fd.get('mode'), customerId: fd.get('customerId'), siteId: fd.get('siteId'), enabled: s.enabled !== false });
+      try { await api(isNew ? 'sources' : `sources/${s.id}`, { method: isNew ? 'POST' : 'PUT', body }); render(); } catch (err) { form.querySelector('#srcMsg').textContent = err.message; }
+    };
+    form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+  sec.querySelector('#srcNew').onclick = () => open(null);
+  sec.querySelectorAll('[data-src-edit]').forEach((b) => (b.onclick = () => open(sources.find((s) => String(s.id) === b.dataset.srcEdit))));
+  sec.querySelectorAll('[data-src-toggle]').forEach((t) => (t.onchange = () => api(`sources/${t.dataset.srcToggle}`, { method: 'PUT', body: JSON.stringify({ enabled: t.checked }) })));
+}
 
 // Same set the server pipeline accepts (src/ingest/nextcloud.js).
 const ACCEPT = '.pdf,.docx,.doc,.png,.jpg,.jpeg,.webp,.gif,.txt,.csv,.eml';

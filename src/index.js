@@ -7,6 +7,14 @@ import { hashPassword } from './web/auth.js';
 await fs.mkdir(`${config.dataDir}/docs`, { recursive: true });
 const owner = config.role === 'web' || config.role === 'all';
 await initDb({ owner });
+if (owner) {
+  // Built-in categories, and the default document source from NEXTCLOUD_ROOT,
+  // so an existing install keeps working until an admin changes Settings.
+  const { seedCategories } = await import('./catalog/categories.js');
+  await seedCategories();
+  const { WatchFolder } = await import('./db/models.js');
+  if (!(await WatchFolder.count())) await WatchFolder.create({ path: config.nextcloud.root, label: 'Customers (default)', mode: 'customers' });
+}
 
 // First boot: create the admin from PROCURE_ADMIN_EMAIL / _PASSWORD.
 const adminEmail = process.env.PROCURE_ADMIN_EMAIL;

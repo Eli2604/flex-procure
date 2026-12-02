@@ -31,6 +31,7 @@ export async function verifyInvoiceRecord(inv) {
   const result = verifyInvoice(inv.get({ plain: true }), {
     measuredMWh: measuredMWh ?? null,
     contractComponents: contract?.terms?.priceComponents || [],
+    capacityKVA: contract?.terms?.capacityKVA ?? null,
     indices: market?.indices || {},
     advancesPaid: inv.advancesDeducted != null && advances.length ? advances.reduce((s, a) => s + Number(a.amount || 0), 0) : null,
     previousInvoices: previous.map((p) => p.get({ plain: true })),

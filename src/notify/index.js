@@ -7,6 +7,7 @@ import { Op } from 'sequelize';
 import { AppUser, Notification } from '../db/models.js';
 import { ems } from '../ems/client.js';
 import { config } from '../config.js';
+import { getCategories } from '../catalog/categories.js';
 
 export const ROLES = ['procurement', 'commercial', 'finance', 'technical', 'admin'];
 
@@ -18,6 +19,7 @@ export const ROUTING = Object.freeze({
   advance_payment: ['finance'],
   bank_statement: ['finance'],
   receipt: ['finance', 'technical'],
+  works_quote: ['procurement', 'technical'],
   asset_nameplate: ['technical'],
   installation_picture: ['technical'],
   asset_guarantee: ['technical', 'procurement'],
@@ -51,7 +53,9 @@ export function resolveRecipients(users, { kind, roles, customerId }) {
  */
 export async function notify(n) {
   const users = await AppUser.findAll();
-  const recipients = resolveRecipients(users.map((u) => u.get({ plain: true })), n);
+  // A document category's roles come from Settings → Categories (falls back to ROUTING).
+  const cat = n.roles ? null : (await getCategories()).find((c) => c.key === n.kind);
+  const recipients = resolveRecipients(users.map((u) => u.get({ plain: true })), cat?.roles?.length ? { ...n, roles: cat.roles } : n);
   const link = n.href ? `${config.publicUrl}${config.basePath}${n.href}` : null;
   let emsSent = false;
   for (const { user, channels } of recipients) {

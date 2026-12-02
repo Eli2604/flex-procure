@@ -15,14 +15,14 @@ const EAN = `5414488${tag.padStart(11, '0')}`;
 const cust = await Customer.create({ name: `E2E Bakery ${tag}`, folder: `E2E Bakery ${tag}` });
 const site = await Site.create({ name: `E2E Gent ${tag}`, CustomerId: cust.id, eanCodes: [EAN] });
 
-const blank = { language: 'nl', parties: [], siteHints: [EAN], contract: null, invoice: null, advance: null, receipt: null, bankStatement: null, asset: null, warnings: [] };
+const blank = { language: 'nl', parties: [], siteHints: [EAN], contract: null, invoice: null, advance: null, receipt: null, bankStatement: null, asset: null, works: null, customFields: [], warnings: [] };
 const terms = (supplier, price, extra = {}) => ({
   reference: null, utility: 'electricity', supplier, offeredAt: '2026-10-01', validUntil: '2027-01-31', signedAt: null,
   startDate: '2027-01-01', endDate: '2027-12-31', autoRenewal: false, renewalTermMonths: null, noticePeriodDays: 60,
   earlyTerminationFee: null, unilateralPriceChange: false, takeOrPay: false, contractedVolumeMWh: 120, contractedVolumeM3: null,
   volumeTolerancePct: 20, capacityKVA: null, eanCodes: [EAN],
   priceComponents: [{ name: 'Energy', kind: 'fixed', unit: 'EUR/MWh', unitPrice: price, index: null, coefficient: null, adder: null, volumeShare: null, formula: null }],
-  hedges: [], priceFixWindows: [], paymentTermsDays: 30, advanceAmount: null, advanceFrequency: null, slaTerms: null, keyTerms: [], otherObligations: [], ...extra,
+  hedges: [], priceFixWindows: [], paymentTermsDays: 30, advanceAmount: null, advanceFrequency: null, slaTerms: null, keyTerms: [], otherObligations: [], clauses: [], ...extra,
 });
 const fake = (x) => async () => ({ extraction: DocumentExtraction.parse({ ...blank, ...x }), model: 'canned' });
 
@@ -30,7 +30,13 @@ const run = Date.now();
 const docs = [
   { docType: 'offer', industry: 'electricity', confidence: 0.95, title: 'Offer A', summary: 'A', documentDate: '2026-10-01', contract: terms('Alpha Energie', 92) },
   { docType: 'offer', industry: 'electricity', confidence: 0.95, title: 'Offer B', summary: 'B', documentDate: '2026-10-20', contract: terms('Beta Power', 104, { autoRenewal: true, unilateralPriceChange: true }) },
-  { docType: 'contract', industry: 'electricity', confidence: 0.97, title: 'Current contract', summary: 'C', documentDate: '2025-12-01', contract: terms(`Gamma Stroom ${tag}`, 110, { startDate: '2026-01-01', endDate: '2027-02-28', autoRenewal: true, noticePeriodDays: 90 }) },
+  { docType: 'contract', industry: 'electricity', confidence: 0.97, title: 'Current contract', summary: 'C', documentDate: '2025-12-01', contract: terms(`Gamma Stroom ${tag}`, 110, { startDate: '2026-01-01', endDate: '2027-02-28', autoRenewal: true, noticePeriodDays: 90, clauses: [
+    { type: 'volume_tolerance', article: 'Art. 6.1', excerpt: 'De afname mag maximaal 10% afwijken van het geschatte jaarverbruik; daarbuiten wordt een toeslag van 15 EUR/MWh aangerekend.', summary: 'Volume may deviate at most 10% before a surcharge applies.', value: '±10%' },
+    { type: 'exclusivity', article: 'Art. 3', excerpt: 'De klant betrekt gedurende de looptijd alle elektriciteit voor het leveringspunt exclusief bij de leverancier.', summary: 'All electricity for the site must be bought from this supplier.', value: null },
+    { type: 'auto_renewal', article: 'Art. 11', excerpt: 'Het contract wordt stilzwijgend verlengd met 12 maanden.', summary: 'Renews tacitly for 12 months.', value: '12 months' },
+    { type: 'notice_period', article: 'Art. 11.2', excerpt: 'Opzeg per aangetekend schrijven minstens 3 maanden voor de einddatum.', summary: 'Notice 3 months before the end date.', value: '3 months' },
+    { type: 'governing_law', article: 'Art. 15', excerpt: 'Dit contract is onderworpen aan het Belgisch recht.', summary: 'Belgian law applies.', value: 'Belgian law' },
+  ] }) },
   { docType: 'invoice', industry: 'electricity', confidence: 0.96, title: 'Invoice Oct', summary: 'I', documentDate: '2026-11-05', invoice: {
     number: `E2E-${run}`, supplier: `Gamma Stroom ${tag}`, utility: 'electricity', issuedAt: '2026-11-05', dueAt: '2026-12-05', periodStart: '2026-10-01', periodEnd: '2026-10-31',
     eanCodes: [EAN], meterReadings: [],
@@ -54,12 +60,15 @@ console.log('comparison:', cmp.rows.map((r) => `${r.supplier} €${r.annualCost}
 const contract = await Contract.findOne({ where: { kind: 'contract', SupplierId: out[2].record.SupplierId } });
 const obl = await Obligation.findAll({ where: { ContractId: contract.id } });
 assert.ok(obl.find((o) => o.kind === 'notice_deadline' && o.dueDate === '2026-11-30'));
+assert.equal(contract.clauseRisks.length, 5, 'every clause scored');
+assert.ok(contract.clauseRisks.some((c) => c.type === 'exclusivity' && c.score === 7 && c.why && c.ask));
+assert.ok(contract.riskFactors.some((f) => f.key === 'clause_exclusivity'), 'exclusivity feeds the overall risk');
 
 const inv = await Invoice.findByPk(out[3].record.id);
 assert.equal(inv.ContractId, contract.id);
 // No EMS measurement in this environment → arithmetic/price checks only.
 const codes = inv.verification.lines.flatMap((l) => l.issues.map((x) => x.code)).sort();
-assert.deepEqual(codes, ['arithmetic', 'price']);
+assert.deepEqual(codes, ['arithmetic', 'not_in_contract', 'price'], 'the fee line has no basis in this contract');
 console.log('invoice:', inv.verificationStatus, inv.verification.summary);
 
 const rec = await insights.recommendation({ siteId: site.id, utility: 'electricity' });

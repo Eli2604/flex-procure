@@ -5,7 +5,7 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import { config } from '../config.js';
-import { SYSTEM_PROMPT, JSON_SCHEMA, parseExtraction, hintsText, ExtractionError } from './common.js';
+import { activeSchema, parseExtraction, hintsText, ExtractionError } from './common.js';
 
 let client;
 const getClient = () => (client ??= new Anthropic({ apiKey: config.anthropicApiKey || undefined }));
@@ -23,6 +23,7 @@ export async function extractWithClaude(buf, mime, hints = {}) {
   }
   content.push({ type: 'text', text: hintsText(hints) });
 
+  const active = await activeSchema();
   const response = await getClient().beta.messages.create({
     model: config.claudeModel,
     max_tokens: 16000,
@@ -30,8 +31,8 @@ export async function extractWithClaude(buf, mime, hints = {}) {
     // model inside the same call instead of failing the document.
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
-    output_config: { effort: config.claudeEffort, format: { type: 'json_schema', schema: JSON_SCHEMA } },
-    system: SYSTEM_PROMPT,
+    output_config: { effort: config.claudeEffort, format: { type: 'json_schema', schema: active.jsonSchema } },
+    system: active.prompt,
     messages: [{ role: 'user', content }],
   });
 
@@ -40,5 +41,5 @@ export async function extractWithClaude(buf, mime, hints = {}) {
   }
   if (response.stop_reason === 'max_tokens') throw new ExtractionError('Extraction truncated at max_tokens', 'truncated');
   const text = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
-  return { extraction: parseExtraction(text), model: `claude:${response.model}`, usage: response.usage };
+  return { extraction: parseExtraction(text, active.schema), model: `claude:${response.model}`, usage: response.usage };
 }

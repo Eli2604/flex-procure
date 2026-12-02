@@ -21,9 +21,33 @@ export const dav = () => (client ??= createClient(
 
 const ACCEPTED = /\.(pdf|png|jpe?g|webp|gif|txt|csv|eml|docx?)$/i;
 
+const SKIP = new Set(['Archive', 'Review']);
+
+/**
+ * Files waiting in one configured source folder (Settings → Document sources).
+ * Each item carries `base`: where its Archive/ and Review/ live.
+ *   customers: <path>/<Customer>/Inbox and <path>/<Customer>/<Site>/Inbox
+ *   customer:  anything below <path> except its own Archive/ and Review/
+ */
+export async function listFolder(folder) {
+  if (folder.mode === 'customer') {
+    const files = await dav().getDirectoryContents(folder.path, { deep: true });
+    return files
+      .filter((f) => f.type === 'file' && ACCEPTED.test(f.basename))
+      .filter((f) => !path.relative(folder.path, f.filename).split('/').some((seg) => SKIP.has(seg)))
+      .map((f) => ({ path: f.filename, base: folder.path, customerId: folder.CustomerId, siteId: folder.SiteId, fileName: f.basename, size: f.size, mime: f.mime }));
+  }
+  return (await listInboxes(folder.path)).map((f) => ({ ...f, base: path.join(folder.path, f.customerFolder) }));
+}
+
+/** Subfolders of a Nextcloud path, for the folder picker. */
+export async function browse(p = '/') {
+  const rows = await dav().getDirectoryContents(p || '/');
+  return rows.filter((e) => e.type === 'directory').map((e) => ({ path: e.filename, name: e.basename })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** List every file waiting in an Inbox: [{ path, customerFolder, siteFolder, fileName, size, etag }] */
-export async function listInboxes() {
-  const root = config.nextcloud.root;
+export async function listInboxes(root = config.nextcloud.root) {
   const out = [];
   const customers = (await dav().getDirectoryContents(root)).filter((e) => e.type === 'directory');
   for (const c of customers) {
@@ -49,8 +73,9 @@ export async function listInboxes() {
 
 export const readFile = async (p) => Buffer.from(await dav().getFileContents(p));
 
-export async function moveTo(p, customerFolder, sub) {
-  const dir = path.join(config.nextcloud.root, customerFolder, sub);
+/** Move a processed file to <base>/<sub> (e.g. Archive/invoice/2026), never overwriting. */
+export async function moveTo(p, base, sub) {
+  const dir = path.join(base, sub);
   await dav().createDirectory(dir, { recursive: true });
   let target = path.join(dir, path.basename(p));
   if (await dav().exists(target)) {

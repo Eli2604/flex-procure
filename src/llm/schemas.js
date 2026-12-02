@@ -6,13 +6,27 @@
 
 import { z } from 'zod';
 
+// Built-in categories: each has a typed block the domain logic reads. Admins can
+// disable them or add their own (Settings → Categories); custom ones carry their
+// configured fields in `customFields`.
 export const DOC_TYPES = [
   'contract', 'offer', 'invoice', 'advance_payment', 'credit_note', 'bank_statement',
-  'receipt', 'asset_nameplate', 'installation_picture', 'asset_guarantee', 'correspondence', 'other',
+  'receipt', 'works_quote', 'asset_nameplate', 'installation_picture', 'asset_guarantee', 'correspondence', 'other',
 ];
 export const INDUSTRIES = [
-  'electricity', 'gas', 'water', 'heat', 'telecom', 'insurance', 'maintenance',
+  'electricity', 'gas', 'water', 'heat', 'telecom', 'insurance', 'maintenance', 'installation_works',
   'fuel', 'waste', 'ev_charging', 'solar', 'battery', 'hvac', 'other',
+];
+
+// Clause taxonomy for contract review. Borrowed in spirit from CUAD (Atticus
+// Project, CC BY 4.0, 41 clause types) and extended with the terms that drive
+// risk in Belgian energy supply contracts (tolerance bands, indexation, price caps).
+export const CLAUSE_TYPES = [
+  'volume_commitment', 'volume_tolerance', 'exclusivity', 'auto_renewal', 'notice_period', 'minimum_term',
+  'termination_for_convenience', 'early_termination_fee', 'unilateral_price_change', 'indexation', 'price_cap_floor',
+  'liability_cap', 'uncapped_liability', 'penalty', 'payment_terms', 'security_deposit', 'change_of_control',
+  'anti_assignment', 'governing_law', 'dispute_resolution', 'force_majeure', 'confidentiality', 'audit_rights',
+  'most_favored_nation', 'non_compete', 'data_protection', 'other',
 ];
 
 const money = z.number().nullable();
@@ -66,6 +80,13 @@ const ContractTerms = z.object({
   slaTerms: z.string().nullable(),
   keyTerms: z.array(z.string()).describe('Other notable T&Cs in one line each'),
   otherObligations: z.array(z.object({ description: z.string(), dueDate: date })),
+  clauses: z.array(z.object({
+    type: z.enum(CLAUSE_TYPES),
+    article: z.string().nullable().describe('Article / section number as printed, e.g. "Art. 7.2"'),
+    excerpt: z.string().describe('Verbatim text of the clause, at most ~400 characters'),
+    summary: z.string().describe('One plain sentence: what it obliges or allows'),
+    value: z.string().nullable().describe('The key parameter if any: "±15%", "3 months", "EUR 5000", "2 years"'),
+  })).describe('Every clause of commercial or legal consequence, one entry each; do not merge different clauses'),
 });
 
 const InvoiceLine = z.object({
@@ -136,9 +157,33 @@ const Asset = z.object({
   otherSpecs: z.array(z.object({ key: z.string(), value: z.string() })),
 });
 
-export const DocumentExtraction = z.object({
-  docType: z.enum(DOC_TYPES),
-  industry: z.enum(INDUSTRIES),
+/** Quote from a subcontractor for works (installation, maintenance, civil works). */
+const Works = z.object({
+  subcontractor: z.string().nullable(),
+  vatNumber: z.string().nullable(),
+  quoteReference: z.string().nullable(),
+  quotedAt: date,
+  validUntil: date,
+  scope: z.string().nullable().describe('What is offered, one or two sentences'),
+  siteAddress: z.string().nullable(),
+  startDate: date,
+  durationDays: z.number().nullable(),
+  lines: z.array(z.object({ description: z.string(), quantity: z.number().nullable(), unit: z.string().nullable(), unitPrice: z.number().nullable(), amount: z.number().nullable() })),
+  totalExclVat: money,
+  vatRate: z.number().nullable(),
+  paymentTerms: z.string().nullable(),
+  warrantyMonths: z.number().nullable(),
+});
+
+/**
+ * Build the extraction schema for a set of enabled category keys. Built-in
+ * categories keep their typed blocks; any key becomes a valid docType.
+ */
+export function buildExtractionSchema(typeKeys = DOC_TYPES) {
+  const keys = [...new Set([...typeKeys, 'other'])];
+  return z.object({
+    docType: z.enum(keys),
+    industry: z.enum(INDUSTRIES),
   confidence: z.number().describe('0..1, your confidence in docType and industry'),
   language: z.string().nullable(),
   title: z.string().describe('Short human title, e.g. "Engie electricity offer 2027-2029"'),
@@ -152,5 +197,11 @@ export const DocumentExtraction = z.object({
   receipt: Receipt.nullable().describe('Filled for receipt / purchase document'),
   bankStatement: BankStatement.nullable(),
   asset: Asset.nullable().describe('Filled for asset_nameplate, installation_picture, asset_guarantee'),
+  works: Works.nullable().describe('Filled for works_quote'),
+  customFields: z.array(z.object({ key: z.string(), value: z.string().nullable() }))
+    .describe('The extra fields configured for the chosen category (listed in the instructions), one entry per field key'),
   warnings: z.array(z.string()).describe('Anything unreadable, ambiguous or contradictory'),
-});
+  });
+}
+
+export const DocumentExtraction = buildExtractionSchema(DOC_TYPES);

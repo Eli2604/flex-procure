@@ -78,6 +78,7 @@ export const Contract = sequelize.define('Contract', {
   autoRenewal: BOOLEAN, noticePeriodDays: INTEGER,
   terms: JSONT, // full ContractTerms extraction
   riskScore: INTEGER, riskLevel: STRING(10), riskFactors: JSONT,
+  clauseRisks: JSONT, // [{ type, article, excerpt, summary, value, score, severity, why, ask }]
 }, { indexes: [{ name: 'contract_site_util_idx', fields: ['SiteId', 'utility', 'kind'] }] });
 
 export const Invoice = sequelize.define('Invoice', {
@@ -146,6 +147,47 @@ export const AppUser = sequelize.define('AppUser', {
   customerIds: { type: JSONT, defaultValue: null }, // null = all
 });
 
+/** Quote from a subcontractor for works; linked to the EMS subcontractor register when known. */
+export const WorksQuote = sequelize.define('WorksQuote', {
+  id,
+  subcontractor: STRING(200), vatNumber: STRING(40),
+  emsSubcontractorId: INTEGER, // null = firm not (yet) in the EMS register
+  reference: STRING(120), quotedAt: DATEONLY, validUntil: DATEONLY, startDate: DATEONLY, durationDays: INTEGER,
+  scope: TEXT, siteAddress: STRING(300), lines: JSONT,
+  totalExclVat: m('totalExclVat'), vatRate: FLOAT, paymentTerms: STRING(200), warrantyMonths: INTEGER,
+  status: { type: ENUM('received', 'accepted', 'declined', 'expired'), defaultValue: 'received' },
+});
+
+/** Document category configuration (Settings → Categories). */
+export const DocCategory = sequelize.define('DocCategory', {
+  id,
+  key: { type: STRING(40), unique: true, allowNull: false },
+  label: { type: STRING(80), allowNull: false },
+  icon: { type: STRING(30), defaultValue: 'tag' },
+  description: STRING(300),
+  enabled: { type: BOOLEAN, defaultValue: true },
+  builtin: { type: BOOLEAN, defaultValue: false },
+  roles: { type: JSONT, defaultValue: [] },
+  fields: { type: JSONT, defaultValue: [] }, // [{ key, label, description }]
+});
+
+/**
+ * A Nextcloud folder to pick documents from (Settings → Document sources).
+ *   mode 'customers': each subfolder is a customer; files are taken from
+ *                     <sub>/Inbox and <sub>/<Site>/Inbox (the default layout).
+ *   mode 'customer':  the folder itself is an inbox for ONE customer (and
+ *                     optionally one site); files anywhere below it are taken.
+ */
+export const WatchFolder = sequelize.define('WatchFolder', {
+  id,
+  path: { type: STRING(500), allowNull: false, unique: true },
+  label: STRING(120),
+  mode: { type: ENUM('customers', 'customer'), defaultValue: 'customers' },
+  enabled: { type: BOOLEAN, defaultValue: true },
+  lastPolledAt: DATE,
+  lastResult: JSONT,
+});
+
 export const Notification = sequelize.define('Notification', {
   id, kind: STRING(40), title: STRING(300), body: TEXT, href: STRING(500),
   severity: { type: ENUM('info', 'warning', 'critical'), defaultValue: 'info' },
@@ -165,6 +207,8 @@ Obligation.belongsTo(Contract); Contract.hasMany(Obligation);
 Dispute.belongsTo(Invoice); Invoice.hasMany(Dispute); Dispute.belongsTo(Supplier);
 Notification.belongsTo(AppUser); AppUser.hasMany(Notification);
 Asset.belongsTo(Contract, { as: 'guarantee' });
+WatchFolder.belongsTo(Customer); WatchFolder.belongsTo(Site);
+WorksQuote.belongsTo(Site); WorksQuote.belongsTo(Document); Site.hasMany(WorksQuote);
 
 /**
  * Additive migration: sync() creates missing TABLES but never a new column on an

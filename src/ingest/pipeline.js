@@ -9,14 +9,16 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config.js';
 import {
-  Document, Customer, Site, Supplier, Contract, Invoice, Advance, Asset, Receipt, BankTransaction, Obligation,
+  Document, Customer, Site, Supplier, Contract, Invoice, Advance, Asset, Receipt, BankTransaction, Obligation, WorksQuote,
 } from '../db/models.js';
 import { extractDocument } from '../llm/extract.js';
 import { scoreContractRisk } from '../domain/risk.js';
+import { scoreClauses } from '../domain/clauses.js';
 import { deriveObligations } from '../domain/obligations.js';
 import { notify } from '../notify/index.js';
 import { verifyInvoiceRecord } from '../services/verification.js';
 import { toReadable } from './convert.js';
+import { ems } from '../ems/client.js';
 
 const REVIEW_CONFIDENCE = 0.6;
 
@@ -117,7 +119,7 @@ async function persistTyped(doc, x, site) {
         supplierName: supplier?.name, SupplierId: supplier?.id, reference: t.reference,
         offeredAt: t.offeredAt || x.documentDate, validUntil: t.validUntil, signedAt: t.signedAt, startDate: t.startDate, endDate: t.endDate,
         autoRenewal: t.autoRenewal, noticePeriodDays: t.noticePeriodDays, terms: t,
-        riskScore: risk.score, riskLevel: risk.level, riskFactors: risk.factors,
+        riskScore: risk.score, riskLevel: risk.level, riskFactors: risk.factors, clauseRisks: scoreClauses(t.clauses || []),
       });
       for (const o of deriveObligations({ ...t, id: c.id, supplier: supplier?.name })) {
         if (x.docType === 'offer' && !['offer_expiry'].includes(o.kind)) continue;
@@ -150,6 +152,17 @@ async function persistTyped(doc, x, site) {
     case 'installation_picture':
     case 'asset_guarantee':
       return x.asset && Asset.create({ ...base, ...x.asset, specs: x.asset.otherSpecs });
+    case 'works_quote': {
+      const w = x.works;
+      if (!w) return null;
+      const known = await ems.findSubcontractor({ vatNumber: w.vatNumber, name: w.subcontractor });
+      return WorksQuote.create({
+        ...base, subcontractor: w.subcontractor, vatNumber: w.vatNumber, emsSubcontractorId: known?.id ?? null,
+        reference: w.quoteReference, quotedAt: w.quotedAt, validUntil: w.validUntil, startDate: w.startDate, durationDays: w.durationDays,
+        scope: w.scope, siteAddress: w.siteAddress, lines: w.lines, totalExclVat: w.totalExclVat, vatRate: w.vatRate,
+        paymentTerms: w.paymentTerms, warrantyMonths: w.warrantyMonths,
+      });
+    }
     case 'receipt':
       return x.receipt && Receipt.create({ ...base, ...x.receipt });
     case 'bank_statement': {

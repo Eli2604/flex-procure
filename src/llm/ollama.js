@@ -11,7 +11,8 @@
 import { extractText, getDocumentProxy } from 'unpdf';
 import { config } from '../config.js';
 import { z } from 'zod';
-import { SYSTEM_PROMPT, parseExtraction, hintsText, ExtractionError } from './common.js';
+import { activeSchema, parseExtraction, hintsText, ExtractionError } from './common.js';
+import { categoryInstructions } from '../catalog/categories.js';
 import { DocumentExtraction } from './schemas.js';
 
 const MIN_CHARS_PER_PAGE = 200;
@@ -52,30 +53,35 @@ export async function extractWithOllama(buf, mime, hints = {}) {
   // all-types schema (~12 KB) did not finish in 15 minutes with llama3.2, while a
   // small type-specific schema answered in ~40 s — constrained decoding has to
   // emit every field of the schema, including all the null blocks.
-  const head = await chat(model, CLASSIFY_SCHEMA, CLASSIFY_PROMPT, message);
+  const active = await activeSchema();
+  const head = await chat(model, z.toJSONSchema(active.schema.pick({
+    docType: true, industry: true, confidence: true, title: true, summary: true, documentDate: true,
+  }), { target: 'draft-7' }), `Classify this business document from a Belgian energy-management customer. Reply with the JSON only.
+documentDate as YYYY-MM-DD or null. confidence = your honest probability 0..1 that docType is right.
+${categoryInstructions(active.categories)}`, message);
   const block = BLOCK_FOR[head.docType];
+  const cat = active.categories.find((c) => c.key === head.docType);
+  const wantsCustom = (cat?.fields || []).length > 0;
   let body = {};
-  if (block) {
-    const schema = z.toJSONSchema(z.object({ [block]: BLOCK_SCHEMAS[block], parties: DocumentExtraction.shape.parties, siteHints: DocumentExtraction.shape.siteHints, warnings: DocumentExtraction.shape.warnings }), { target: 'draft-7' });
-    body = await chat(model, schema, `${SYSTEM_PROMPT}\nThe document is a ${head.docType} (${head.industry}). Fill "${block}".`, message);
+  if (block || wantsCustom) {
+    const shape = { parties: DocumentExtraction.shape.parties, siteHints: DocumentExtraction.shape.siteHints, warnings: DocumentExtraction.shape.warnings };
+    if (block) shape[block] = BLOCK_SCHEMAS[block];
+    if (wantsCustom) shape.customFields = DocumentExtraction.shape.customFields;
+    body = await chat(model, z.toJSONSchema(z.object(shape), { target: 'draft-7' }),
+      `${active.prompt}\nThe document is a ${head.docType} (${head.industry}).${block ? ` Fill "${block}".` : ''}${wantsCustom ? ' Fill customFields.' : ''}`, message);
   }
   const assembled = {
-    language: null, parties: [], siteHints: [], warnings: [],
-    contract: null, invoice: null, advance: null, receipt: null, bankStatement: null, asset: null,
+    language: null, parties: [], siteHints: [], warnings: [], customFields: [],
+    contract: null, invoice: null, advance: null, receipt: null, bankStatement: null, asset: null, works: null,
     ...head, ...body,
   };
-  return { extraction: parseExtraction(JSON.stringify(assembled)), model: `ollama:${model}` };
+  return { extraction: parseExtraction(JSON.stringify(assembled), active.schema), model: `ollama:${model}` };
 }
 
-const CLASSIFY_PROMPT = `Classify this business document from a Belgian energy-management customer. Reply with the JSON only.
-docType: contract | offer | invoice | advance_payment | credit_note | bank_statement | receipt | asset_nameplate | installation_picture | asset_guarantee | correspondence | other.
-documentDate as YYYY-MM-DD or null. confidence = your honest probability 0..1 that docType is right.`;
-const CLASSIFY_SCHEMA = z.toJSONSchema(DocumentExtraction.pick({
-  docType: true, industry: true, confidence: true, title: true, summary: true, documentDate: true,
-}), { target: 'draft-7' });
 const BLOCK_FOR = {
   contract: 'contract', offer: 'contract', invoice: 'invoice', credit_note: 'invoice', advance_payment: 'advance',
-  receipt: 'receipt', bank_statement: 'bankStatement', asset_nameplate: 'asset', installation_picture: 'asset', asset_guarantee: 'asset',
+  receipt: 'receipt', bank_statement: 'bankStatement', works_quote: 'works',
+  asset_nameplate: 'asset', installation_picture: 'asset', asset_guarantee: 'asset',
 };
 // The non-null inner schema of each block (the full schema has them `.nullable()`).
 const BLOCK_SCHEMAS = Object.fromEntries(Object.values(BLOCK_FOR).map((b) => [b, DocumentExtraction.shape[b].unwrap()]));

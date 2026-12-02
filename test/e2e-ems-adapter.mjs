@@ -29,6 +29,9 @@ assert.equal(Math.round(market.trend30dPct), 10);
 const prof = await ems.profile(10);
 assert.equal(prof.flexibleSharePct, 50);
 assert.equal((await ems.energyContract(10))[0].supplier, 'Gamma Stroom');
+assert.equal((await ems.findSubcontractor({ vatNumber: 'BE 0456 789 123' }))?.id, 1, 'matched by VAT, formatting ignored');
+assert.equal((await ems.findSubcontractor({ name: 'Elektro Peeters' }))?.id, 1, 'matched by name without legal form');
+assert.equal(await ems.findSubcontractor({ vatNumber: 'BE0999.999.999' }), null, "another organisation's firm is not matched");
 
 assert.deepEqual(await ems.notify({ kind: 'procure.invoice_differs', severity: 'warning', title: 'Invoice differs', siteId: 10, dedupeKey: 'e2e-1', href: 'http://x/invoices/1' }), { ok: true });
 assert.deepEqual(await ems.notify({ title: 'again', siteId: 10, dedupeKey: 'e2e-1' }), { duplicate: true });

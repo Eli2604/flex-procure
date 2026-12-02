@@ -174,7 +174,29 @@ already uses Actual for their own finances, a one-way **export** of our monthly
 actuals/advances as transactions via `@actual-app/api` `importTransactions` is a small,
 optional story — Actual as a consumer of our numbers, not as the engine.
 
-### 4. Other decisions
+### 4. Clause-level contract review: built in, CUAD taxonomy, no extra container
+Checked 2026-12-02 for an open-source legal-review service to run beside us:
+
+| Candidate | Licence | Runs as a service | Verdict |
+|---|---|---|---|
+| [OpenContracts](https://github.com/Open-Source-Legal/OpenContracts) | MIT | Yes — Docker images, GraphQL/REST, an MCP endpoint (v3.1.1) | A full Django/Postgres/Celery annotation platform; clause extraction still means writing your own LLM prompts. Too heavy to run next to a NAS EMS for the value it adds here. Worth revisiting if legal teams need collaborative annotation. |
+| [CUAD](https://www.atticusprojectai.org/cuad) (Atticus Project) | CC BY 4.0 | No — a dataset/benchmark (510 English contracts, 41 clause types) | **Taxonomy borrowed**: our `CLAUSE_TYPES` follow its categories (exclusivity, minimum commitment, volume restriction, renewal term, termination for convenience, cap on liability, …) plus energy-specific ones (tolerance band, indexation, price cap/floor). |
+| [LexNLP](https://github.com/LexPredict/lexpredict-lexnlp) | AGPL-3.0 (dual) | No — Python library | Inactive since 2023, English-only. Not used. |
+
+So the reader (Claude / Ollama) lists every clause with article, verbatim excerpt and a
+summary; `src/domain/clauses.js` scores each 0–10 from the customer's side with a
+readable WHY and an ASK, sensitive to the value (±5 % vs ±20 %, 1 vs 6 months). The rule
+table is plain data so procurement can review and tune it.
+
+### 5. Chat access from the EMS (Open WebUI + Ollama)
+One tool list (`src/mcp/tools.js`) served two ways by `procure-mcp`:
+**MCP** (`POST /mcp`) for MCP clients, and an **OpenAPI tool server** (`/openapi.json`,
+`POST /tools/<name>`) — the integration Open WebUI has long supported. Both take the
+`PROCURE_API_TOKEN` bearer. Registering it in the EMS Open WebUI (DEPLOY.md §5) gives
+its chat — on Ollama or any model with tool calling — access to contracts, offers,
+invoices, budgets and clause reviews, beside the EMS's own MCP tools.
+
+### 6. Other decisions
 | Decision | Why |
 |---|---|
 | Own compose project on `ems_default` as an **external** network | EMS's deploy runs `up --remove-orphans`; any container in project `ems` it doesn't declare would be deleted. |

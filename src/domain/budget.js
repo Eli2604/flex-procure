@@ -52,8 +52,19 @@ export function monthVariance(m) {
   say(market, 'Market prices above budget on the open position', 'Market prices below budget on the open position');
   say(hedgeEffect, 'Hedged price above budget price', 'Hedged price below budget price');
 
+  // The same story in volume: how much more/less was used, and how much of that the weather explains.
+  const weatherVol = Pb ? weather / Pb : 0;
+  const volumeExplanation = [];
+  const sayV = (v, pos, neg) => Math.abs(v) >= 0.05 && volumeExplanation.push(`${v > 0 ? pos : neg} (${v > 0 ? '+' : ''}${round2(v)} ${m.unit || 'MWh'})`);
+  sayV(weatherVol, 'Colder/warmer than normal', 'Milder weather than normal');
+  sayV((Va - Vb) - weatherVol, 'Higher usage than budgeted', 'Lower usage than budgeted');
+
   return {
     month: m.month, utility: m.utility,
+    volume: {
+      unit: m.unit || 'MWh', budget: round2(Vb), actual: round2(Va), hedged: round2(hedgedVol === Infinity ? 0 : hedgedVol),
+      variance: round2(Va - Vb), effects: { weather: round2(weatherVol), usage: round2((Va - Vb) - weatherVol) }, explanation: volumeExplanation,
+    },
     budget: round2(budgetCost), advance: round2(advance), actual: round2(actualCost),
     hedged: { volume: hedgedVol, price: hedgedPrice, share: Va > 0 ? round2(hedgedVol / Va) : 0 },
     variance: round2(actualCost - budgetCost),
@@ -69,8 +80,13 @@ export function budgetSummary(months) {
   const rows = months.map(monthVariance);
   const sum = (k) => round2(rows.reduce((s, r) => s + (r[k] || 0), 0));
   const eff = (k) => round2(rows.reduce((s, r) => s + (r.effects[k] || 0), 0));
+  const vsum = (k) => round2(rows.reduce((s, r) => s + (r.volume[k] || 0), 0));
   return {
     rows,
+    volumeTotals: {
+      unit: rows[0]?.volume.unit || 'MWh', budget: vsum('budget'), actual: vsum('actual'), hedged: vsum('hedged'), variance: vsum('variance'),
+      effects: { weather: round2(rows.reduce((s, r) => s + r.volume.effects.weather, 0)), usage: round2(rows.reduce((s, r) => s + r.volume.effects.usage, 0)) },
+    },
     totals: {
       budget: sum('budget'), advance: sum('advance'), actual: sum('actual'), variance: sum('variance'), advanceGap: sum('advanceGap'),
       effects: { weather: eff('weather'), usage: eff('usage'), market: eff('market'), hedge: eff('hedge') },

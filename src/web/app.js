@@ -5,12 +5,14 @@ import { fileURLToPath } from 'node:url';
 import { Op } from 'sequelize';
 import {
   sequelize, Document, Contract, Invoice, Site, Customer, BudgetLine, Hedge, Obligation, AppUser, Notification, Dispute, Asset, Supplier,
+  DocCategory, WatchFolder, WorksQuote,
 } from '../db/models.js';
 import { authenticate, requireUser, requireRole, setSession, clearSession, checkPassword, hashPassword } from './auth.js';
 import * as insights from '../services/insights.js';
 import { verifyInvoiceRecord } from '../services/verification.js';
 import { ingest } from '../ingest/pipeline.js';
-import { mimeFor } from '../ingest/nextcloud.js';
+import { mimeFor, browse as browseNextcloud } from '../ingest/nextcloud.js';
+import { getCategories, invalidateCategories, slugify, ICONS as CAT_ICONS } from '../catalog/categories.js';
 import { ROLES, ROUTING } from '../notify/index.js';
 import { status as jobStatus, pollNextcloud, syncSites } from '../jobs/worker.js';
 import { config } from '../config.js';
@@ -54,6 +56,10 @@ export function createApp() {
   r.get('/api/documents', wrap(async (req, res) => res.json(await insights.searchDocuments({
     q: q(req, 'q'), docType: q(req, 'type'), industry: q(req, 'industry'), customerId: int(q(req, 'customer')), limit: Math.min(200, int(q(req, 'limit')) || 50),
   }))));
+  r.get('/api/documents/counts', wrap(async (_req, res) => {
+    const rows = await Document.findAll({ attributes: ['docType', [sequelize.fn('COUNT', sequelize.col('id')), 'n']], group: ['docType'], raw: true });
+    res.json(Object.fromEntries(rows.map((r) => [r.docType || 'unclassified', Number(r.n)])));
+  }));
   r.get('/api/documents/:id', wrap(async (req, res) => {
     const d = await Document.findByPk(req.params.id, { include: [Customer, Site] });
     return d ? res.json(d) : res.status(404).end();
@@ -176,6 +182,72 @@ export function createApp() {
     const [u] = await AppUser.upsert({ email: String(email).toLowerCase(), name, roles, ...(password ? { passwordHash: hashPassword(password) } : {}) });
     res.status(201).json({ id: u.id });
   }));
+
+  // ── categories (Settings → Categories) ──
+  const cleanFields = (fields) => (Array.isArray(fields) ? fields : [])
+    .map((f) => ({ key: slugify(f.key || f.label), label: String(f.label || '').slice(0, 80), description: String(f.description || '').slice(0, 200) }))
+    .filter((f) => f.key && f.label).slice(0, 25);
+  const cleanRoles = (roles) => (Array.isArray(roles) ? roles.filter((r) => ROLES.includes(r)) : []);
+  const catFields = (b) => ({
+    ...(b.label != null ? { label: String(b.label).slice(0, 80) } : {}),
+    ...(b.description != null ? { description: String(b.description).slice(0, 300) } : {}),
+    ...(b.icon != null ? { icon: CAT_ICONS.includes(b.icon) ? b.icon : 'tag' } : {}),
+    ...(b.enabled != null ? { enabled: Boolean(b.enabled) } : {}),
+    ...(b.roles != null ? { roles: cleanRoles(b.roles) } : {}),
+    ...(b.fields != null ? { fields: cleanFields(b.fields) } : {}),
+  });
+  r.get('/api/categories', wrap(async (_req, res) => res.json({ categories: await getCategories({ fresh: true }), icons: CAT_ICONS })));
+  r.put('/api/categories/:key', requireRole('admin'), wrap(async (req, res) => {
+    const c = await DocCategory.findOne({ where: { key: req.params.key } });
+    if (!c) return res.status(404).end();
+    await c.update(catFields(req.body)); invalidateCategories();
+    res.json(c);
+  }));
+  r.post('/api/categories', requireRole('admin'), wrap(async (req, res) => {
+    const key = slugify(req.body.key || req.body.label);
+    if (!key || !req.body.label) return res.status(400).json({ error: 'label required' });
+    if (await DocCategory.findOne({ where: { key } })) return res.status(409).json({ error: `category "${key}" exists` });
+    const c = await DocCategory.create({ key, builtin: false, enabled: true, icon: 'tag', roles: [], fields: [], ...catFields(req.body) });
+    invalidateCategories();
+    res.status(201).json(c);
+  }));
+  r.delete('/api/categories/:key', requireRole('admin'), wrap(async (req, res) => {
+    const c = await DocCategory.findOne({ where: { key: req.params.key } });
+    if (!c) return res.status(404).end();
+    if (c.builtin) return res.status(400).json({ error: 'built-in categories can be disabled, not deleted' });
+    await c.destroy(); invalidateCategories();
+    res.json({ ok: true });
+  }));
+
+  // ── document sources (Settings → Document sources) ──
+  r.get('/api/sources', requireRole('admin'), wrap(async (_req, res) => res.json(await WatchFolder.findAll({ include: [Customer, Site], order: [['path', 'ASC']] }))));
+  const srcFields = (b) => ({
+    path: String(b.path || '').trim().replace(/\/+$/, '') || '/', label: b.label ? String(b.label).slice(0, 120) : null,
+    mode: b.mode === 'customer' ? 'customer' : 'customers', enabled: b.enabled !== false,
+    CustomerId: b.mode === 'customer' ? int(b.customerId) ?? null : null, SiteId: b.mode === 'customer' ? int(b.siteId) ?? null : null,
+  });
+  r.post('/api/sources', requireRole('admin'), wrap(async (req, res) => {
+    const f = srcFields(req.body);
+    if (f.mode === 'customer' && !f.CustomerId) return res.status(400).json({ error: 'a single-customer folder needs a customer' });
+    res.status(201).json(await WatchFolder.create(f));
+  }));
+  r.put('/api/sources/:id', requireRole('admin'), wrap(async (req, res) => {
+    const w = await WatchFolder.findByPk(req.params.id);
+    if (!w) return res.status(404).end();
+    const f = srcFields({ ...w.get({ plain: true }), customerId: w.CustomerId, siteId: w.SiteId, ...req.body });
+    if (f.mode === 'customer' && !f.CustomerId) return res.status(400).json({ error: 'a single-customer folder needs a customer' });
+    await w.update(f);
+    res.json(w);
+  }));
+  r.delete('/api/sources/:id', requireRole('admin'), wrap(async (req, res) => { await WatchFolder.destroy({ where: { id: req.params.id } }); res.json({ ok: true }); }));
+  r.get('/api/nextcloud/browse', requireRole('admin'), wrap(async (req, res) => {
+    if (!config.nextcloud.password) return res.status(503).json({ error: 'Nextcloud is not connected (NEXTCLOUD_APP_PASSWORD not set)' });
+    try { res.json({ path: q(req, 'path', '/'), folders: await browseNextcloud(q(req, 'path', '/')) }); } catch (e) { res.status(502).json({ error: `Nextcloud: ${e.message}` }); }
+  }));
+  r.get('/api/customers', wrap(async (_req, res) => res.json(await Customer.findAll({ include: [Site], order: [['name', 'ASC']] }))));
+  r.get('/api/works-quotes', wrap(async (req, res) => res.json(await WorksQuote.findAll({
+    where: q(req, 'site') ? { SiteId: int(q(req, 'site')) } : {}, include: [Site], order: [['quotedAt', 'DESC']],
+  }))));
 
   // ── ops ──
   r.post('/api/admin/poll', requireRole('admin'), wrap(async (_req, res) => res.json(await pollNextcloud())));

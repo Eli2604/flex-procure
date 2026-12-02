@@ -17,6 +17,8 @@ export const EMS_TABLES = Object.freeze({
   SiteEnergyContracts: ['id', 'siteId', 'supplier', 'startDate', 'endDate', 'priceType', 'variableIndex', 'utilityType', 'tenantId'],
   SpotPrices: ['price', 'datetime', 'biddingZone'],
   TradingProductPrices: ['productName', 'tradeDate', 'settlement', 'last'],
+  // The EMS register of firms we buy works from: subcontractor quotes link here.
+  Subcontractors: ['id', 'name', 'vatNumber', 'email', 'trades', 'active', 'tenantId'],
 });
 
 // The one table we WRITE (INSERT only): the organisation's notification bell.

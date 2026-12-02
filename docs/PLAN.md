@@ -41,6 +41,9 @@ Proposed Shortcut epic: **EMS-PROCURE**.
 | 1.12 | E-mail intake | 3 | ⬜ |
 | 1.13 | Word `.docx` intake (text + tables as rows); `.doc` refused with guidance | 2 | ✅ |
 | 1.14 | Same terms in another file = copy, not a second offer; re-issued offer supersedes the earlier one in the ranking | 2 | ✅ |
+| 1.15 | Configurable categories (icon, roles, extra fields to extract; custom categories) | 3 | ✅ |
+| 1.16 | Configurable Nextcloud source folders, linked per customer/site or "subfolders are customers" | 3 | ✅ |
+| 1.17 | Subcontractor quotes (works) as a category, linked to the EMS subcontractor register | 2 | ✅ |
 
 ### F2 Automatic contract registration
 
@@ -64,6 +67,7 @@ Proposed Shortcut epic: **EMS-PROCURE**.
 | # | Story | Est | Status |
 |---|---|---|---|
 | 4.1 | Factor-based score with reasons | 3 | ✅ |
+| 4.4 | Clause-by-clause review (CUAD-based taxonomy), scored with why + ask | 3 | ✅ |
 | 4.2 | Volume mismatch vs measured usage | 1 | ✅ |
 | 4.3 | Counterparty risk | 5 | ⬜ |
 
@@ -80,7 +84,7 @@ Proposed Shortcut epic: **EMS-PROCURE**.
 
 | # | Story | Est | Status |
 |---|---|---|---|
-| 6.1 | Volume vs EMS, unit price vs formula, arithmetic, VAT, totals | 3 | ✅ |
+| 6.1 | Line by line: billed vs expected qty, price and amount per line; fees per calendar month; regulated lines marked; unbilled contract items listed | 3 | ✅ |
 | 6.2 | Overlapping periods, advances deducted vs paid | 2 | ✅ |
 | 6.3 | Dispute register → supplier scorecards | 1 | ✅ |
 | 6.4 | Network & tax lines vs regulated tariffs | 5 | ⬜ |
@@ -90,7 +94,7 @@ Proposed Shortcut epic: **EMS-PROCURE**.
 
 | # | Story | Est | Status |
 |---|---|---|---|
-| 7.1 | Monthly budget vs advance vs actual (EMS → invoice fallback) vs hedged | 3 | ✅ |
+| 7.1 | Monthly budget vs advance vs actual (EMS → invoice fallback) vs hedged, switchable € / volume | 3 | ✅ |
 | 7.2 | Variance split weather / usage / market / hedge | 3 | 🟡 maths ✅, degree days not fed |
 | 7.3 | Degree days from site lat/lng | 3 | ⬜ (6h block 6) |
 | 7.4 | Budget from an EMS simulation | 3 | ⬜ |
@@ -107,7 +111,8 @@ Proposed Shortcut epic: **EMS-PROCURE**.
 | 9.2 | Planned investments from EMS simulation scenarios | 3 | ⬜ |
 | 9.3 | Weekly digest | 1 | ✅ |
 | 10.1 | Role routing + per-user channels (mail, in-app, EMS bell) | 2 | ✅ |
-| 11.1 | MCP: 13 tools | 3 | ✅ |
+| 11.1 | 15 tools over MCP and as an OpenAPI tool server (Open WebUI) | 3 | ✅ |
+| 11.3 | Verify registration in the EMS Open WebUI (v0.11.4) | 1 | ⬜ |
 | 11.2 | Per-user MCP tokens | 2 | ⬜ |
 
 ### F12 Platform & deployment
