@@ -27,7 +27,9 @@ const REVIEW_CONFIDENCE = 0.6;
 export async function ingest(buf, meta, { extractor = extractDocument } = {}) {
   const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
   const existing = await Document.findOne({ where: { sha256 } });
-  if (existing) return { document: existing, outcome: 'duplicate' };
+  // A document that FAILED (reader down, timeout) is retried when it arrives
+  // again — otherwise an outage would make every affected file un-fileable.
+  if (existing && existing.status !== 'failed') return { document: existing, outcome: 'duplicate' };
 
   const customer = meta.customerId ? await Customer.findByPk(meta.customerId)
     : meta.customerFolder ? (await Customer.findOrCreate({ where: { folder: meta.customerFolder }, defaults: { name: meta.customerFolder } }))[0] : null;
@@ -36,10 +38,11 @@ export async function ingest(buf, meta, { extractor = extractDocument } = {}) {
   await fs.mkdir(path.dirname(storedPath), { recursive: true });
   await fs.writeFile(storedPath, buf);
 
-  const doc = await Document.create({
+  const fields = {
     sha256, fileName: meta.fileName, mime: meta.mime, size: buf.length, source: meta.source || 'upload',
-    sourcePath: meta.sourcePath, storedPath, status: 'processing', CustomerId: customer?.id,
-  });
+    sourcePath: meta.sourcePath, storedPath, status: 'processing', error: null, CustomerId: customer?.id ?? existing?.CustomerId,
+  };
+  const doc = existing ? await existing.update(fields) : await Document.create(fields);
 
   let x;
   try {

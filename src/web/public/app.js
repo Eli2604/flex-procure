@@ -44,7 +44,13 @@ const routes = {
     const p = qs();
     const docs = await api(`documents?${p}`);
     view.innerHTML = `<h1>Documents</h1>
-      <div class="drop" id="drop">Drop files here, or put them in the customer's <b>Inbox</b> folder in Nextcloud.<br><input type="file" id="file" multiple></div>
+      <div class="drop" id="drop" role="button" tabindex="0" aria-label="Add documents: drop files here or press Enter to browse">
+        <svg class="drop-icon" aria-hidden="true"><use href="#i-upload"/></svg>
+        <div class="drop-text"><b class="drop-title">Drop documents here</b> <span class="muted">or click to browse</span>
+          <div class="muted small">Contracts, offers, invoices, receipts, nameplate photos — PDF, JPG, PNG, TXT. Also works by saving into the customer's <b>Inbox</b> folder in Nextcloud.</div></div>
+        <input type="file" id="file" multiple accept="${ACCEPT}" hidden>
+      </div>
+      <ul class="uploads" id="uploads"></ul>
       <form class="filters"><label>Search<input name="q" value="${esc(p.get('q') || '')}"></label>
         <label>Type<select name="type"><option value="">All</option>${['contract', 'offer', 'invoice', 'credit_note', 'advance_payment', 'bank_statement', 'receipt', 'asset_nameplate', 'installation_picture', 'asset_guarantee', 'other'].map((t) => `<option ${p.get('type') === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label></form>
       <div class="wrap"><table><tr><th>Date</th><th>Title</th><th>Type</th><th>Industry</th><th>Customer / site</th><th>Status</th></tr>
@@ -52,19 +58,42 @@ const routes = {
         <td>${esc(d.docType)}</td><td>${esc(d.industry)}</td><td>${esc([d.Customer?.name, d.Site?.name].filter(Boolean).join(' / '))}</td><td>${pill(d.status)}</td></tr>`).join('')}</table></div>`;
     bindFilters();
     const drop = $('#drop');
+    const input = $('#file');
+    const list = $('#uploads');
+    const OUTCOME = { extracted: ['Read', 'ok'], review: ['Needs review', 'review'], duplicate: ['Already filed', 'info'], failed: ['Could not read', 'failed'] };
     const send = async (files) => {
-      for (const f of files) {
-        drop.textContent = `Reading ${f.name}…`;
-        const r = await fetch('api/documents', { method: 'POST', body: f, headers: { 'x-file-name': encodeURIComponent(f.name), 'Content-Type': f.type || 'application/octet-stream' } });
-        const j = await r.json();
-        drop.textContent = `${f.name}: ${j.outcome} (${j.docType || '?'})`;
+      const items = [...files].map((f) => {
+        const li = document.createElement('li');
+        li.innerHTML = `<svg aria-hidden="true"><use href="#i-documents"/></svg><span class="name">${esc(f.name)}</span><span class="muted size">${Math.max(1, Math.round(f.size / 1024))} KB</span><span class="state"></span>`;
+        list.prepend(li);
+        return { f, li };
+      });
+      for (const { f, li } of items) {
+        const state = li.querySelector('.state');
+        if (!ACCEPT.split(',').some((ext) => f.name.toLowerCase().endsWith(ext))) { state.innerHTML = pill('Not a supported file', 'failed'); continue; }
+        state.innerHTML = '<span class="spinner" aria-label="Reading"></span> <span class="muted">Reading…</span>';
+        try {
+          const r = await fetch('api/documents', { method: 'POST', body: f, headers: { 'x-file-name': encodeURIComponent(f.name), 'Content-Type': f.type || 'application/octet-stream' } });
+          const j = await r.json();
+          if (!r.ok) throw new Error(j.error || r.statusText);
+          const [label, cls] = OUTCOME[j.outcome] || [j.outcome, 'info'];
+          state.innerHTML = `${pill(label, cls)} ${j.docType ? `<a href="#/document?id=${j.id}">${esc(KIND_LABEL[j.docType] || j.docType)}</a>` : ''}`;
+        } catch (e) {
+          state.innerHTML = `${pill('Upload failed', 'failed')} <span class="muted">${esc(e.message)}</span>`;
+        }
       }
-      setTimeout(render, 800);
+      setTimeout(() => location.hash.startsWith('#/documents') && render(), 1500);
     };
-    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
-    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-    drop.addEventListener('drop', (e) => { e.preventDefault(); send(e.dataTransfer.files); });
-    $('#file').addEventListener('change', (e) => send(e.target.files));
+    const browse = () => input.click();
+    drop.addEventListener('click', browse);
+    drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); browse(); } });
+    // Count enter/leave so moving over child elements doesn't flicker the highlight.
+    let depth = 0;
+    drop.addEventListener('dragenter', (e) => { e.preventDefault(); depth++; drop.classList.add('over'); });
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+    drop.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; drop.classList.remove('over'); } });
+    drop.addEventListener('drop', (e) => { e.preventDefault(); depth = 0; drop.classList.remove('over'); send(e.dataTransfer.files); });
+    input.addEventListener('change', () => { send(input.files); input.value = ''; });
   },
 
   document: async () => {
@@ -183,16 +212,107 @@ const routes = {
   },
 
   notifications: async () => {
-    const [list, me] = await Promise.all([api('notifications'), api('me')]);
-    const ch = { email: true, inapp: true, ems: true, ...(me.channels || {}) };
+    const list = await api('notifications');
     view.innerHTML = `<h1>Notifications</h1>
-      <div class="card"><b>My preferences</b> <span class="muted">(roles: ${esc((me.roles || []).join(', '))})</span>
-        <form id="prefs" class="filters">${['email', 'inapp', 'ems'].map((c) => `<label><span>${{ email: 'E-mail', inapp: 'Notification centre', ems: 'EMS bell' }[c]}</span><input type="checkbox" name="${c}" ${ch[c] ? 'checked' : ''}></label>`).join('')}<button>Save</button></form></div>
-      <p><button class="ghost" id="readall">Mark all read</button></p>
-      <div class="wrap"><table>${list.map((n) => `<tr><td>${pill(n.severity)}</td><td>${n.readAt ? '' : '●'}</td><td><a href="#${esc(n.href || '/')}">${esc(n.title)}</a><div class="muted">${esc(n.body || '').replace(/\n/g, '<br>')}</div></td><td class="muted">${esc(n.createdAt.slice(0, 16).replace('T', ' '))}</td></tr>`).join('')}</table></div>`;
-    $('#prefs').onsubmit = async (e) => { e.preventDefault(); const f = new FormData(e.target); await api('me/preferences', { method: 'PUT', body: JSON.stringify({ channels: { email: f.has('email'), inapp: f.has('inapp'), ems: f.has('ems') } }) }); };
-    $('#readall').onclick = async () => { await api('notifications/read', { method: 'POST', body: '{}' }); render(); };
+      ${list.length ? `<p class="toolbar"><button class="ghost" id="readall">Mark all read</button> <a href="#/settings">Notification settings</a></p>
+      <div class="wrap"><table>${list.map((n) => `<tr><td>${pill(n.severity)}</td><td>${n.readAt ? '' : '●'}</td><td><a href="#${esc(n.href || '/')}">${esc(n.title)}</a><div class="muted">${esc(n.body || '').replace(/\n/g, '<br>')}</div></td><td class="muted">${esc(n.createdAt.slice(0, 16).replace('T', ' '))}</td></tr>`).join('')}</table></div>`
+    : '<div class="card empty">No notifications yet. Choose what you hear about in <a href="#/settings">Settings</a>.</div>'}`;
+    $('#readall')?.addEventListener('click', async () => { await api('notifications/read', { method: 'POST', body: '{}' }); render(); });
   },
+
+  settings: async () => {
+    const meNow = await api('me');
+    me = meNow;
+    const isAdmin = (me.roles || []).includes('admin');
+    const ch = { email: true, inapp: true, ems: true, ...(me.channels || {}) };
+    const kinds = Object.keys(me.routing || {});
+    const roleDefault = (k) => (me.routing[k] || []).some((r) => (me.roles || []).includes(r)) || isAdmin;
+    const custom = Array.isArray(me.docTypes);
+    const users = isAdmin && me.id ? await api('users') : [];
+    view.innerHTML = `<h1>Settings</h1>
+      <section class="card settings-block">
+        <h2>Profile</h2>
+        <div class="grid">${kv('Name', me.name || '—')}${kv('E-mail', me.email)}${kv('Roles', (me.roles || []).join(', ') || '—')}</div>
+        <p class="muted">Roles decide which documents and events reach you by default; an admin changes them below.</p>
+      </section>
+
+      <section class="card settings-block">
+        <h2>Notifications</h2>
+        <form id="prefs">
+          <fieldset><legend>Where</legend>
+            ${[['email', 'E-mail', 'A mail per event'], ['inapp', 'Notification centre', 'The bell in this app'], ['ems', 'EMS bell', "The EMS notification bell of the site's organisation"]]
+              .map(([k, l, h]) => `<label class="check"><input type="checkbox" name="ch_${k}" ${ch[k] ? 'checked' : ''}><span><b>${l}</b><br><span class="muted">${h}</span></span></label>`).join('')}
+          </fieldset>
+          <fieldset><legend>What</legend>
+            <label class="check"><input type="radio" name="mode" value="roles" ${custom ? '' : 'checked'}><span><b>Follow my roles</b> <span class="muted">(recommended)</span></span></label>
+            <label class="check"><input type="radio" name="mode" value="custom" ${custom ? 'checked' : ''}><span><b>Only these</b> <span class="muted">— narrows what your roles already receive</span></span></label>
+            <div class="kinds" id="kinds">${kinds.map((k) => `<label class="check"><input type="checkbox" name="k_${k}" ${custom ? (me.docTypes.includes(k) ? 'checked' : '') : (roleDefault(k) ? 'checked' : '')}><span>${esc(KIND_LABEL[k] || k)}</span></label>`).join('')}</div>
+          </fieldset>
+          <p><button>Save</button> <span class="muted" id="saved"></span></p>
+        </form>
+      </section>
+
+      ${isAdmin ? `<section class="card settings-block">
+        <h2>Users &amp; roles</h2>
+        ${users.length ? `<div class="wrap"><table><tr><th>Name</th><th>E-mail</th><th>Roles</th><th></th></tr>
+          ${users.map((u) => `<tr><td>${esc(u.name || '')}</td><td>${esc(u.email)}</td><td>${(u.roles || []).map((r) => pill(r, 'info')).join(' ')}</td><td class="n"><button class="ghost" data-edit="${u.id}">Edit</button></td></tr>`).join('')}</table></div>` : ''}
+        <form id="userForm" class="user-form">
+          <h3 id="userFormTitle">Add user</h3>
+          <div class="filters">
+            <label>E-mail<input name="email" type="email" required></label>
+            <label>Name<input name="name"></label>
+            <label>Password<input name="password" type="password" autocomplete="new-password" placeholder="leave empty to keep"></label>
+          </div>
+          <div class="kinds">${(me.allRoles || []).map((r) => `<label class="check"><input type="checkbox" name="r_${r}"><span>${esc(r)}</span></label>`).join('')}</div>
+          <p><button>Save user</button> <button type="button" class="ghost" id="userReset">Clear</button> <span class="muted" id="userSaved"></span></p>
+        </form>
+      </section>` : ''}`;
+
+    const form = $('#prefs');
+    const syncKinds = () => { const c = form.mode.value === 'custom'; $('#kinds').classList.toggle('disabled', !c); $('#kinds').querySelectorAll('input').forEach((i) => { i.disabled = !c; }); };
+    form.querySelectorAll('input[name=mode]').forEach((i) => i.addEventListener('change', syncKinds));
+    syncKinds();
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const f = new FormData(form);
+      const channels = { email: f.has('ch_email'), inapp: f.has('ch_inapp'), ems: f.has('ch_ems') };
+      const docTypes = f.get('mode') === 'custom' ? kinds.filter((k) => f.has(`k_${k}`)) : null;
+      await api('me/preferences', { method: 'PUT', body: JSON.stringify({ channels, docTypes }) });
+      me = null;
+      $('#saved').textContent = 'Saved';
+    };
+
+    if (isAdmin) {
+      const uf = $('#userForm');
+      const fill = (u) => {
+        uf.reset();
+        $('#userFormTitle').textContent = u ? `Edit ${u.email}` : 'Add user';
+        if (!u) return;
+        uf.email.value = u.email; uf.email.readOnly = true; uf.name.value = u.name || '';
+        (u.roles || []).forEach((r) => { if (uf[`r_${r}`]) uf[`r_${r}`].checked = true; });
+      };
+      view.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = () => { fill(users.find((u) => String(u.id) === b.dataset.edit)); uf.scrollIntoView({ behavior: 'smooth' }); }));
+      $('#userReset').onclick = () => { uf.email.readOnly = false; fill(null); };
+      uf.onsubmit = async (e) => {
+        e.preventDefault();
+        const f = new FormData(uf);
+        const roles = (me?.allRoles || meNow.allRoles).filter((r) => f.has(`r_${r}`));
+        if (!roles.length) { $('#userSaved').textContent = 'Pick at least one role'; return; }
+        await api('users', { method: 'POST', body: JSON.stringify({ email: f.get('email'), name: f.get('name'), roles, password: f.get('password') || undefined }) });
+        render();
+      };
+    }
+  },
+};
+
+// Same set the server pipeline accepts (src/ingest/nextcloud.js).
+const ACCEPT = '.pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.csv,.eml';
+
+const KIND_LABEL = {
+  contract: 'New contract', offer: 'New offer', invoice: 'New invoice', credit_note: 'Credit note', advance_payment: 'Advance payment',
+  bank_statement: 'Bank statement', receipt: 'Purchase document / receipt', asset_nameplate: 'Asset nameplate', installation_picture: 'Installation picture',
+  asset_guarantee: 'Guarantee', invoice_differs: 'Invoice differs from EMS', high_risk: 'High-risk contract or offer', deadline: 'Deadlines & renewals',
+  recommendation: 'Procurement advice', review_needed: 'Document needs review',
 };
 
 // ── helpers ──
@@ -250,7 +370,7 @@ async function render() {
     document.body.classList.remove('anon');
   }
   const name = location.hash.replace(/^#\/?/, '').split('?')[0];
-  document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === `#/${name}`));
+  document.querySelectorAll('.side nav a, .side-foot a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === `#/${name}`));
   try {
     await (routes[name] || routes[''])();
     const n = await api('notifications'); $('#unread').textContent = n.filter((x) => !x.readAt).length || '';

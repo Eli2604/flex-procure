@@ -68,5 +68,13 @@ const notes = await Notification.count();
 assert.ok(notes >= 4, `notifications created: ${notes}`);
 const ren = await insights.renewals({ horizonDays: 365 });
 assert.ok(ren.some((r) => r.supplier === `Gamma Stroom ${tag}`));
+// A failed read (reader down) must be retried when the same file arrives again, not "duplicate".
+const retryBuf = Buffer.from(`retry ${run}`);
+const down = async () => { const e = new Error('Ollama unreachable'); e.code = 'unavailable'; throw e; };
+assert.equal((await ingest(retryBuf, { fileName: 'r.pdf', mime: 'application/pdf', customerId: cust.id }, { extractor: down })).outcome, 'failed');
+const again = await ingest(retryBuf, { fileName: 'r.pdf', mime: 'application/pdf', customerId: cust.id }, { extractor: fake(docs[0]) });
+assert.equal(again.outcome, 'extracted', 'failed document is retried');
+assert.equal((await ingest(retryBuf, { fileName: 'r.pdf', mime: 'application/pdf' }, { extractor: fake(docs[0]) })).outcome, 'duplicate');
+
 console.log(`ok: ${await Document.count()} documents, ${notes} notifications, ${rec.recommendations.length} recommendations`);
 process.exit(0);

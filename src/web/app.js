@@ -11,7 +11,7 @@ import * as insights from '../services/insights.js';
 import { verifyInvoiceRecord } from '../services/verification.js';
 import { ingest } from '../ingest/pipeline.js';
 import { mimeFor } from '../ingest/nextcloud.js';
-import { ROLES } from '../notify/index.js';
+import { ROLES, ROUTING } from '../notify/index.js';
 import { status as jobStatus, pollNextcloud, syncSites } from '../jobs/worker.js';
 import { config } from '../config.js';
 import { emsStatus } from '../ems/client.js';
@@ -45,7 +45,7 @@ export function createApp() {
     res.json({ ok: true });
   }));
   r.post('/api/logout', (_req, res) => { clearSession(res); res.json({ ok: true }); });
-  r.get('/api/me', requireUser, (req, res) => res.json({ ...req.user, passwordHash: undefined, roles: req.user.roles, allRoles: ROLES }));
+  r.get('/api/me', requireUser, (req, res) => res.json({ ...req.user, passwordHash: undefined, roles: req.user.roles, allRoles: ROLES, routing: ROUTING }));
 
   r.use('/api', requireUser);
 
@@ -156,7 +156,14 @@ export function createApp() {
     const u = await AppUser.findByPk(req.user.id);
     if (!u) return res.status(400).json({ error: 'service account has no preferences' });
     const { channels, docTypes } = req.body;
-    await u.update({ channels, docTypes });
+    // docTypes: null = follow my roles; an array narrows to those kinds.
+    if (docTypes !== null && !(Array.isArray(docTypes) && docTypes.every((k) => k in ROUTING))) {
+      return res.status(400).json({ error: 'docTypes must be null or a list of known kinds' });
+    }
+    if (!channels || typeof channels !== 'object' || !['email', 'inapp', 'ems'].every((k) => typeof channels[k] === 'boolean')) {
+      return res.status(400).json({ error: 'channels must set email, inapp and ems to true/false' });
+    }
+    await u.update({ channels: { email: channels.email, inapp: channels.inapp, ems: channels.ems }, docTypes });
     res.json({ ok: true });
   }));
   r.get('/api/users', requireRole('admin'), wrap(async (_req, res) => res.json(await AppUser.findAll({ attributes: { exclude: ['passwordHash'] } }))));
