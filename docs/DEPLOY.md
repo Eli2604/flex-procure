@@ -92,3 +92,16 @@ risk" first). ⚠ Not yet verified against the Open WebUI version the EMS pins
   On first boot one source is created from `NEXTCLOUD_ROOT` (default `/Customers`).
 - **Settings → Document categories**: enable/disable built-ins, add your own, pick the
   icon, who is notified, and extra fields to extract per category.
+
+## 7. Getting the admin password (or the tool token) without logging in to the NAS
+
+Copies it from the NAS `.env` straight to the clipboard — never printed, never stored on
+this PC (needs `.deploy.env` with `QNAP_HOST`/`SSH_KEY`):
+
+```bash
+bash scripts/admin-password.sh                    # PROCURE_ADMIN_PASSWORD
+bash scripts/admin-password.sh PROCURE_API_TOKEN  # the MCP / Open WebUI tool token
+```
+
+PowerShell: `powershell -ExecutionPolicy Bypass -File scripts/admin-password.ps1`
+(if your execution policy blocks unsigned local scripts).
