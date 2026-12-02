@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # qnap-deploy.sh — deploy FleX Procure to the QNAP from a dev machine.
 #
-#   bash scripts/qnap-deploy.sh                    # QNAP_HOST from env or default below
+#   bash scripts/qnap-deploy.sh                    # QNAP_HOST from env or .deploy.env (gitignored)
 #   QNAP_HOST=<user>@<nas-ip> bash scripts/qnap-deploy.sh
 #   bash scripts/qnap-deploy.sh --pull             # use ghcr image instead of building on the NAS
 #
@@ -13,8 +13,12 @@
 
 set -euo pipefail
 
-QNAP_HOST="${QNAP_HOST:-<user>@<nas-ip>}"
-SSH_KEY="${SSH_KEY:-$HOME/.ssh/<your-key>}"
+# Host, user and key stay OUT of the repo: env vars, or a gitignored .deploy.env
+# next to this repo's root (QNAP_HOST=user@ip, optional SSH_KEY=...).
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+[ -f "$ROOT_DIR/.deploy.env" ] && . "$ROOT_DIR/.deploy.env"
+: "${QNAP_HOST:?set QNAP_HOST=user@nas-ip (or put it in .deploy.env)}"
+SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_ed25519}"
 REMOTE_DIR="${REMOTE_DIR:-/share/Container/flex-procure}"
 MODE="build"
 [ "${1:-}" = "--pull" ] && MODE="pull"

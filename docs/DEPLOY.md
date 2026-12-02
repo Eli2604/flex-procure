@@ -17,7 +17,15 @@
 
 ## 2. QNAP
 
-From a machine on the NAS network (LAN or VPN):
+From a machine on the NAS network (LAN or VPN). Keep the NAS address, SSH user and
+key out of the repo — put them in a gitignored `.deploy.env` at the repo root:
+
+```sh
+QNAP_HOST=<user>@<nas-ip>
+SSH_KEY=$HOME/.ssh/<your-key>
+```
+
+then:
 
 ```bash
 QNAP_HOST=<user>@<nas-ip> bash scripts/qnap-deploy.sh          # build on the NAS
