@@ -1,0 +1,32 @@
+Vendored webfonts — EMS brand layer
+===================================
+
+These files are referenced by @font-face blocks in
+`server/public/css/brand.css`. They are vendored rather than loaded from a CDN
+because the Content-Security-Policy in `server/src/app.js` restricts `font-src`
+to 'self' (and because the server must work on an air-gapped NAS).
+
+Both are variable fonts: one file covers the whole declared weight range.
+
+  hanken-grotesk-latin.woff2       Hanken Grotesk, wght 100..900, latin subset
+  hanken-grotesk-latin-ext.woff2   Hanken Grotesk, wght 100..900, latin-ext
+  sora-latin.woff2                 Sora, wght 100..800, latin subset
+  sora-latin-ext.woff2             Sora, wght 100..800, latin-ext subset
+
+Both families are licensed under the SIL Open Font License, Version 1.1, which
+permits use, embedding, modification and redistribution — including in a
+commercial, hosted product — provided the fonts themselves are not sold on
+their own and any modified version is not distributed under the reserved font
+name.
+
+  Hanken Grotesk — Copyright (c) 2020 The Hanken Grotesk Project Authors
+                   (https://github.com/hafontia/Hanken-Grotesk)
+  Sora           — Copyright (c) 2020 The Sora Project Authors
+                   (https://github.com/be-fonts/sora)
+
+Full licence text: https://openfontlicense.org/open-font-license-official-text/
+
+Note: `docs/THIRD_PARTY_LICENSES.md` is generated from package.json /
+lockfiles by `scripts/gen-licenses.js` and therefore does NOT cover these
+vendored assets. This file is their inventory — update it if you swap a
+typeface as part of a rebrand.

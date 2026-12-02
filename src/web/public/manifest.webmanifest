@@ -1,0 +1,14 @@
+{
+  "name": "FleX Procure",
+  "short_name": "Procure",
+  "description": "Contract & procurement intelligence for the FleX EMS",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F6FAFC",
+  "theme_color": "#0B1740",
+  "icons": [
+    { "src": "icon.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "any" },
+    { "src": "icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "icon-512.png", "type": "image/png", "sizes": "512x512" }
+  ]
+}

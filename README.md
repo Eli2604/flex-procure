@@ -1,4 +1,6 @@
-# flex-procure
+<img src="src/web/public/icon.svg" width="72" alt="FleX Procure icon">
+
+# FleX Procure
 
 Contract & procurement intelligence for the **FleX EMS**
 ([Eli2604/EMS-project](https://github.com/Eli2604/EMS-project)) — a stand-alone service

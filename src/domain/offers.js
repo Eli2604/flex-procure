@@ -95,7 +95,7 @@ function explain(r, all) {
   else if (cheapest && r.annualCost) parts.push(`€${round2(r.annualCost - cheapest.annualCost)} / year above the cheapest`);
   if (r.unpriced.length) parts.push(`could not price: ${r.unpriced.join(', ')}`);
   parts.push(`risk ${r.risk.level} (${r.risk.score})`);
-  if (r.risk.factors[0]) parts.push(r.risk.factors[0].reason);
+  if (r.risk.factors[0]) parts.push(r.risk.factors[0].reason.replace(/\.$/, ''));
   parts.push(`service ${r.scores.service}/100`);
   return parts.join('; ');
 }

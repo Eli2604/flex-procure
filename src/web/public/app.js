@@ -200,11 +200,37 @@ const kpi = (v, label, href) => `<div class="card kpi">${href ? `<a href="${href
 const kv = (k, v) => `<div class="card kpi"><span>${esc(k)}</span><b style="font-size:16px">${esc(v ?? '—')}</b></div>`;
 const obligationsTable = (o) => (o.length ? `<div class="wrap"><table><tr><th>Due</th><th>What</th><th>Site</th><th></th></tr>${o.map((x) => `<tr><td>${esc(x.dueDate)}</td><td>${x.ContractId ? `<a href="#/contract?id=${x.ContractId}">${esc(x.title)}</a>` : esc(x.title)}</td><td>${esc(x.Site?.name || '')}</td><td>${x.id ? `<button class="ghost" data-done="${x.id}">Done</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="muted">Nothing due.</p>');
 const renewalsTable = (r) => (r.length ? `<div class="wrap"><table><tr><th>Supplier</th><th>Utility</th><th>Notice deadline</th><th class="n">Days left</th><th>Ends</th><th>Tacit renewal</th></tr>${r.map((x) => `<tr><td><a href="#/contract?id=${x.id}">${esc(x.supplier)}</a></td><td>${esc(x.utility)}</td><td>${esc(x.noticeDeadline)}</td><td class="n">${pill(x.daysToNotice, x.daysToNotice < 30 ? 'high' : x.daysToNotice < 90 ? 'medium' : 'low')}</td><td>${esc(x.endDate)}</td><td>${x.autoRenewal ? 'yes' : 'no'}</td></tr>`).join('')}</table></div>` : '<p class="muted">No contracts ending in this horizon.</p>');
-function chart(id, cfg) { if (window.Chart) charts.push(new window.Chart(document.getElementById(id), cfg)); }
+// Charts take colour, type and grid from the brand tokens (brand.css), so they
+// follow light/dark and a rebrand without touching this file.
+function chart(id, cfg) {
+  if (!window.Chart) return;
+  const css = getComputedStyle(document.documentElement);
+  const tok = (n) => css.getPropertyValue(n).trim();
+  const series = [1, 2, 3, 4, 5, 6].map((i) => tok(`--series-${i}`));
+  const C = window.Chart;
+  C.defaults.font.family = tok('--font-body');
+  C.defaults.color = tok('--muted');
+  C.defaults.borderColor = tok('--line');
+  cfg.data.datasets.forEach((d, i) => {
+    const c = series[i % series.length];
+    d.borderColor ??= c;
+    d.backgroundColor ??= cfg.type === 'line' ? c : `${c}`;
+    if (cfg.type === 'line') { d.pointRadius ??= 4; d.pointBackgroundColor ??= c; d.borderWidth ??= 2.5; }
+    if (cfg.type === 'bar') { d.borderRadius ??= 4; d.maxBarThickness ??= 26; }
+  });
+  cfg.options = { maintainAspectRatio: true, ...cfg.options, plugins: { legend: { labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8 } }, ...(cfg.options?.plugins || {}) } };
+  charts.push(new C(document.getElementById(id), cfg));
+}
 
 function renderLogin() {
   document.body.classList.add('anon');
-  view.innerHTML =`<form class="login card" id="login"><h1>Sign in</h1><input name="email" type="email" placeholder="E-mail" required><input name="password" type="password" placeholder="Password" required><button>Sign in</button><p class="muted" id="err"></p></form>`;
+  view.innerHTML = `<div class="login-wrap"><form class="login card" id="login">
+    <header><img src="icon.svg" alt=""><div><h1>Fle<span style="color:var(--nav-accent)">X</span> Procure</h1><p>Contracts, offers and invoices — checked against your energy data</p></div></header>
+    <div class="body">
+      <label>E-mail<input name="email" type="email" autocomplete="username" required></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <button>Sign in</button><p class="muted" id="err" style="margin:0"></p>
+    </div></form></div>`;
   $('#login').onsubmit = async (e) => {
     e.preventDefault();
     const res = await fetch('api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
@@ -231,6 +257,19 @@ async function render() {
   } catch (e) { if (e.message !== 'unauthenticated') view.innerHTML = `<p class="failed">${esc(e.message)}</p>`; }
 }
 window.addEventListener('hashchange', render);
+// Sidebar wide ⇄ narrow, remembered per browser (state lives only in this browser).
+const syncToggle = () => {
+  const narrow = document.documentElement.classList.contains('side-narrow');
+  const t = $('#sideToggle');
+  t.title = narrow ? 'Expand sidebar' : 'Collapse sidebar';
+  t.setAttribute('aria-expanded', String(!narrow));
+};
+$('#sideToggle').addEventListener('click', () => {
+  const narrow = document.documentElement.classList.toggle('side-narrow');
+  try { localStorage.setItem('fp.side', narrow ? 'narrow' : 'wide'); } catch { /* private mode: not remembered */ }
+  syncToggle();
+});
+syncToggle();
 $('#logout').addEventListener('click', async (e) => {
   e.preventDefault();
   await fetch('api/logout', { method: 'POST', credentials: 'same-origin' });
