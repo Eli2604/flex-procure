@@ -9,7 +9,7 @@ let charts = [];
 
 async function api(path, opts = {}) {
   const res = await fetch(`api/${path}`, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, ...opts });
-  if (res.status === 401) { renderLogin(); throw new Error('unauthenticated'); }
+  if (res.status === 401) { me = null; renderLogin(); throw new Error('unauthenticated'); }
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
   return res.json();
 }
@@ -203,7 +203,8 @@ const renewalsTable = (r) => (r.length ? `<div class="wrap"><table><tr><th>Suppl
 function chart(id, cfg) { if (window.Chart) charts.push(new window.Chart(document.getElementById(id), cfg)); }
 
 function renderLogin() {
-  view.innerHTML = `<form class="login card" id="login"><h1>Sign in</h1><input name="email" type="email" placeholder="E-mail" required><input name="password" type="password" placeholder="Password" required><button>Sign in</button><p class="muted" id="err"></p></form>`;
+  document.body.classList.add('anon');
+  view.innerHTML =`<form class="login card" id="login"><h1>Sign in</h1><input name="email" type="email" placeholder="E-mail" required><input name="password" type="password" placeholder="Password" required><button>Sign in</button><p class="muted" id="err"></p></form>`;
   $('#login').onsubmit = async (e) => {
     e.preventDefault();
     const res = await fetch('api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
@@ -211,8 +212,17 @@ function renderLogin() {
   };
 }
 
+let me = null;
 async function render() {
   charts.forEach((c) => c.destroy()); charts = [];
+  // Ask who we are BEFORE drawing anything, so a signed-out visitor never sees
+  // the menu (the body starts as .anon in the HTML).
+  if (!me) {
+    const res = await fetch('api/me', { credentials: 'same-origin' });
+    if (!res.ok) return renderLogin();
+    me = await res.json();
+    document.body.classList.remove('anon');
+  }
   const name = location.hash.replace(/^#\/?/, '').split('?')[0];
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === `#/${name}`));
   try {
@@ -221,4 +231,11 @@ async function render() {
   } catch (e) { if (e.message !== 'unauthenticated') view.innerHTML = `<p class="failed">${esc(e.message)}</p>`; }
 }
 window.addEventListener('hashchange', render);
+$('#logout').addEventListener('click', async (e) => {
+  e.preventDefault();
+  await fetch('api/logout', { method: 'POST', credentials: 'same-origin' });
+  me = null;
+  location.hash = '#/';
+  renderLogin();
+});
 render();
