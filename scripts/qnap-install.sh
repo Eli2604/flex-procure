@@ -22,7 +22,11 @@ APP="${BASE}/app"
 ENV_FILE="${BASE}/.env"
 DATA_DIR="${PROCURE_DATA_DIR:-${BASE}/data}"
 MODE="${DEPLOY_MODE:-build}"
-export DOCKER_CONFIG="${DOCKER_CONFIG:-$( [ -f /share/Container/ems/.docker/config.json ] && echo /share/Container/ems/.docker || echo "${HOME:-/tmp}/.docker")}"
+# QTS: docker is in Container Station's bin, and a build needs a writable HOME —
+# without it the build dies on a mkdir permission error that reads as a docker fault.
+export PATH="/share/CACHEDEV1_DATA/.qpkg/container-station/bin:$PATH"
+export HOME="$BASE"
+export DOCKER_CONFIG="${DOCKER_CONFIG:-$( [ -f /share/Container/ems/.docker/config.json ] && echo /share/Container/ems/.docker || echo "$BASE/.docker")}"
 
 say()  { printf '\033[1;32m▶\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m⚠\033[0m %s\n' "$*" >&2; }
@@ -55,7 +59,8 @@ echo "  EMS db:    ${EMS_DB:-not found}"
 echo "  Ollama:    ${OLLAMA:-not found}"
 echo "  Nextcloud: ${NC:-not found}"
 echo "  Edge:      ${EDGE:-not found}"
-LAN_IP="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}' | head -1)"
+# The deploy script passes the address it reached us on; QTS has no `ip` command.
+LAN_IP="${LAN_IP:-$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}' | head -1)}"
 
 # ── 2. .env ──────────────────────────────────────────────────────────────────
 say "Writing ${ENV_FILE} (existing values kept)"
@@ -90,7 +95,7 @@ if [ "$MODE" = "pull" ]; then
   IMG="ghcr.io/eli2604/flex-procure:$(getenv PROCURE_IMAGE_TAG)"
 else
   say "Building image on the NAS"
-  docker build -q -t flex-procure:local . >/dev/null
+  docker build -q -t flex-procure:local .
   setenv PROCURE_IMAGE "flex-procure"; setenv PROCURE_IMAGE_TAG "local"
   IMG="flex-procure:local"
 fi
@@ -119,7 +124,27 @@ SQL
     warn "Could not log in to ${EMS_DB} as root; EMS link left off"
   fi
 else
-  warn "No EMS db container (external database?). Create procure_ro there (docs/DEPLOY.md) and set EMS_DB_HOST/EMS_DB_PASSWORD."
+  # External EMS database (e.g. the QNAP's own MariaDB, as the EMS setup wizard
+  # wrote it): point at it and write the grant SQL for an admin to run — we hold
+  # no admin login there and do not go looking for one.
+  CFG=/share/Container/ems/data/config.json
+  if [ -f "$CFG" ]; then
+    H="$(sed -nE 's/.*"DB_HOST" *: *"([^"]*)".*/\1/p' "$CFG" | head -1)"
+    PT="$(sed -nE 's/.*"DB_PORT" *: *"?([0-9]+)"?.*/\1/p' "$CFG" | head -1)"
+    NM="$(sed -nE 's/.*"DB_NAME" *: *"([^"]*)".*/\1/p' "$CFG" | head -1)"
+    [ -n "$H" ] && setenv EMS_DB_HOST "$H"; [ -n "$PT" ] && setenv EMS_DB_PORT "$PT"; [ -n "$NM" ] && setenv EMS_DB_NAME "$NM"
+    setenv EMS_DB_USER procure_ro; setenv EMS_MODE db
+    unset_or_placeholder EMS_DB_PASSWORD && setenv EMS_DB_PASSWORD "$(rand 32)"
+    SQLF="${BASE}/procure-ems-grants.sql"
+    { echo "-- Run once as a MariaDB admin on the EMS database server (${H:-?}:${PT:-3306}), then re-run qnap-install.sh."
+      echo "CREATE USER IF NOT EXISTS 'procure_ro'@'%' IDENTIFIED BY '$(getenv EMS_DB_PASSWORD)';"
+      docker run --rm --entrypoint node "$IMG" -e "import('./src/ems/schema.js').then(m=>console.log(m.grantSql('procure_ro')))" | sed "s/\${DB}/${NM:-ems}/g"
+      echo "FLUSH PRIVILEGES;"; } > "$SQLF"
+    chmod 600 "$SQLF"
+    warn "EMS database is external (${H}:${PT}). Grant SQL written to ${SQLF} (contains the procure_ro password; mode 600) — run it as a MariaDB admin to link FleX Procure to the EMS."
+  else
+    warn "No EMS db container and no ${CFG}; create procure_ro by hand (docs/DEPLOY.md §3)."
+  fi
 fi
 
 # ── 5. Ollama ────────────────────────────────────────────────────────────────
@@ -182,7 +207,7 @@ fi
 say "Starting containers"
 docker compose --env-file "$ENV_FILE" -p flex-procure up -d --remove-orphans
 
-if [ -n "$EDGE" ] && [ "${PROCURE_EDGE_ROUTE:-1}" = "1" ]; then
+if [ -n "$EDGE" ] && [ "${PROCURE_EDGE_ROUTE:-0}" = "1" ]; then
   # Optional convenience: procure.ems.local on the EMS edge. Lives only in the
   # running edge container (re-applied on every deploy of this service; an EMS
   # redeploy drops it). The UI stays reachable on :3150 either way.

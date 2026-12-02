@@ -26,6 +26,9 @@ x-app: &app
   depends_on:
     procure-db: { condition: service_healthy }
   networks: [default, ems]
+  # The EMS database may be the host's own MariaDB (QNAP), reached as host.docker.internal.
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
 
 services:
   procure:

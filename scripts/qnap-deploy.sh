@@ -13,13 +13,15 @@
 
 set -euo pipefail
 
-QNAP_HOST="${QNAP_HOST:-admin@ems.local}"
+QNAP_HOST="${QNAP_HOST:-<user>@<nas-ip>}"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/<your-key>}"
 REMOTE_DIR="${REMOTE_DIR:-/share/Container/flex-procure}"
 MODE="build"
 [ "${1:-}" = "--pull" ] && MODE="pull"
 
 SSH=(ssh -i "$SSH_KEY" -o ConnectTimeout=10 -o ServerAliveInterval=20 "$QNAP_HOST")
+# QTS: docker lives in Container Station's bin, which a non-interactive SSH shell does not have on PATH.
+REMOTE_ENV='export PATH=/share/CACHEDEV1_DATA/.qpkg/container-station/bin:$PATH;'
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 if [ -n "$(git status --porcelain)" ]; then
@@ -27,7 +29,7 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 
 echo "▶ Checking SSH to ${QNAP_HOST}"
-"${SSH[@]}" 'echo ok; docker version --format "docker {{.Server.Version}}"' || {
+"${SSH[@]}" "${REMOTE_ENV} echo ok; docker version --format 'docker {{.Server.Version}}'" || {
   echo "✗ Cannot reach ${QNAP_HOST}. On the LAN/VPN? Override with QNAP_HOST=user@ip." >&2; exit 1; }
 
 echo "▶ Shipping $(git rev-parse --short HEAD) to ${REMOTE_DIR}"
@@ -36,4 +38,4 @@ git archive --format=tar HEAD | "${SSH[@]}" "mkdir -p '${REMOTE_DIR}/src-new' &&
   && cd '${REMOTE_DIR}' && rm -rf app && mv src-new app && echo '$(git rev-parse HEAD)' > app/REVISION"
 
 echo "▶ Installing on the NAS"
-"${SSH[@]}" "cd '${REMOTE_DIR}' && DEPLOY_MODE='${MODE}' bash app/scripts/qnap-install.sh"
+"${SSH[@]}" "${REMOTE_ENV} cd '${REMOTE_DIR}' && LAN_IP='${QNAP_HOST##*@}' DEPLOY_MODE='${MODE}' bash app/scripts/qnap-install.sh"
