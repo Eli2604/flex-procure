@@ -53,10 +53,15 @@ export const config = Object.freeze({
     pollSeconds: int('NEXTCLOUD_POLL_SECONDS', '120'),
   },
 
-  // EMS link: read-only database user on the EMS MariaDB (SELECT on the tables in
+  // EMS link: the EMS MCP (preferred) or, legacy, a read-only database user (SELECT on the tables in
   // src/ems/schema.js, INSERT on Notifications). No EMS code change is needed.
   ems: {
-    mode: env('EMS_MODE', 'db'), // db | off
+    // mcp (preferred: the EMS's own MCP, token-scoped) | db (read-only DB user, legacy) | off
+    mode: env('EMS_MODE', env('EMS_MCP_TOKEN') ? 'mcp' : 'db'),
+    mcp: {
+      url: env('EMS_MCP_URL', 'http://ems-mcp-http-1:3146/mcp'),
+      token: env('EMS_MCP_TOKEN'), // ems_v1_ token of ONE EMS organisation
+    },
     db: {
       host: env('EMS_DB_HOST', 'db'),
       port: int('EMS_DB_PORT', '3306'),

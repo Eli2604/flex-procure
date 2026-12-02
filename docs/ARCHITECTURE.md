@@ -117,16 +117,39 @@ flowchart TB
 
 ## Decisions
 
-### 1. Stand-alone repository, linked to the EMS by network + database user
+### 1. Stand-alone repository, linked to the EMS through the EMS's own MCP
 | Option | Verdict |
 |---|---|
 | Feature branch / module inside the EMS repo | Rejected: couples release cadence, inherits the EMS RBAC/tenant/retention registries for tables that are not about sites, and every EMS deploy (`up --remove-orphans`) would own these containers. |
-| A bridge API added to the EMS | Rejected for now: needs an EMS code change and an EMS release before this service can ship. |
-| **Read-only DB user on the EMS MariaDB** | **Chosen.** No EMS change. `src/ems/schema.js` is the whole contract (tables + columns), verified at boot and on every site sync; if an EMS upgrade moves a column the link switches itself off with the column named, and results show as "unverified". Grants are generated from that file: SELECT on 7 tables, INSERT (+ SELECT id, dedupeKey) on `Notifications`, nothing else — tested, including that `Users`, UPDATE and DELETE are denied. |
+| **The EMS MCP server, with an EMS token per organisation** | **Chosen (2026-12-02).** The EMS already publishes an MCP (sites, prices, simulations, tariffs). Six tools were added to it as an ordinary EMS feature (EMS branch `feat/mcp-procure-tools`): `get_site_period_costs`, `query_forward_prices`, `list_subcontractors`, `raise_notification`, `create_site`, `add_site_energy_contract`. Every call goes through the EMS's token, role and organisation checks; the token carries exactly `site:read site:write energy:read tender:read notification:write`. `src/ems/mcpClient.js`; boot and every site sync verify the tools exist. |
+| Read-only DB user on the EMS MariaDB | **Fallback only** (no `EMS_MCP_TOKEN`). `src/ems/schema.js` pins every table/column; grants SELECT on 8 tables + INSERT on `Notifications`. Couples to the EMS schema and bypasses the EMS's own access control, and it cannot write sites or contracts — which is why MCP replaced it. |
 
-Trade-off accepted: the EMS tenant-scoping hooks do not run on raw SQL, so the adapter
-filters by `EMS_TENANT_ID` itself, and the schema contract must be re-verified when the
-EMS changes the listed tables (CI job in the plan).
+**Writes into the EMS** happen in one place: accepting an offer (or sending a signed
+contract) — `src/services/activation.js`. The site is created in the EMS when it is new
+(matched on EAN), the energy contract is recorded, the previous open contract for that
+utility ends the day before, and the outcome is stored on the contract. The mapping from
+extracted price components to the EMS formula (`fixed` / `dynamic` / `variable` / `tou`)
+is `src/ems/contractMapping.js`; anything it cannot express is refused with the reason
+(e.g. telecom) or noted (e.g. a part-fixed, part-indexed split).
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor P as Procurement
+  participant FP as FleX Procure
+  participant M as EMS MCP (org token)
+  participant E as EMS
+  P->>FP: Accept offer (or "Send to EMS")
+  FP->>FP: offer → contract; renewal ends the previous one
+  alt site not in the EMS yet
+    FP->>M: create_site (name, customer, EAN)
+    M->>E: provisionSite — grid node, balancing group, access
+  end
+  FP->>M: add_site_energy_contract (EUR/MWh, type, dates)
+  M->>E: SiteEnergyContracts row; previous ends day before
+  FP->>M: raise_notification
+  FP-->>P: EMS contract #, notes, or the reason it could not
+```
 
 ### 2. Ollama and/or Claude for reading documents
 `PROCURE_LLM_PROVIDER = auto | ollama | claude` (default `auto`).

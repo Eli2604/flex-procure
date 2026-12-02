@@ -171,3 +171,4 @@ tr.row-differs td { background: color-mix(in srgb, var(--bad) 6%, var(--card)) !
 .field-row { display: grid; grid-template-columns: 1fr 1.4fr 2fr auto; gap: 8px; margin-bottom: 6px; }
 @media (max-width: 720px) { .field-row { grid-template-columns: 1fr; } }
 .chip.none:not(.on) { opacity: .6; }
+.card.ems { margin: 0 0 16px; } .card.ems p { margin: 6px 0 0; }

@@ -79,6 +79,9 @@ export const Contract = sequelize.define('Contract', {
   terms: JSONT, // full ContractTerms extraction
   riskScore: INTEGER, riskLevel: STRING(10), riskFactors: JSONT,
   clauseRisks: JSONT, // [{ type, article, excerpt, summary, value, score, severity, why, ask }]
+  // Pushed to the EMS (accepted offer / activated contract): which EMS contract it became.
+  emsContractId: INTEGER, emsSyncedAt: DATE, emsSyncError: TEXT, emsSyncNotes: JSONT,
+  acceptedFrom: INTEGER, // for a contract created by accepting an offer: that offer's id
 }, { indexes: [{ name: 'contract_site_util_idx', fields: ['SiteId', 'utility', 'kind'] }] });
 
 export const Invoice = sequelize.define('Invoice', {

@@ -29,10 +29,12 @@ flowchart LR
 
 ## Link to the EMS
 
-No EMS code changes. The link is the EMS Docker network plus a least-privilege database
-user (`procure_ro`) whose grants are generated from [src/ems/schema.js](src/ems/schema.js)
-— the pinned list of every EMS table and column this service reads, verified against
-EMS `main` @ `ebf7248c` and re-checked at boot and on every site sync.
+Through the EMS's own MCP server, with an EMS token for one organisation — so the
+EMS's roles and organisation boundaries apply to everything this service reads and
+writes. It reads sites, measured energy and cost, market prices, subcontractors; it
+writes in one place: when procurement **accepts an offer**, the EMS gets the new energy
+contract (and the site, if it is new). The six EMS tools this needs live in the EMS repo
+(branch `feat/mcp-procure-tools`). A read-only database link remains as a fallback.
 
 ## Reading documents: Ollama and/or Claude
 

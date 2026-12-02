@@ -93,7 +93,12 @@ export async function syncSites() {
   if (!sites) return { skipped: 'EMS query failed' };
   let n = 0;
   for (const s of sites) {
-    const [cust] = await Customer.findOrCreate({ where: { emsCustomerId: s.customerId }, defaults: { name: s.customerName, folder: safe(s.customerName) } });
+    // The MCP link names the customer but has no customer id; matching on a null id
+    // would attach every site to whichever customer happens to have none.
+    const custName = s.customerName || 'Unknown customer';
+    const [cust] = s.customerId != null
+      ? await Customer.findOrCreate({ where: { emsCustomerId: s.customerId }, defaults: { name: custName, folder: safe(custName) } })
+      : await Customer.findOrCreate({ where: { name: custName }, defaults: { folder: safe(custName) } });
     const [site, created] = await Site.findOrCreate({ where: { emsSiteId: s.id }, defaults: { name: s.name, address: s.address, eanCodes: s.eanCodes || [], CustomerId: cust.id } });
     if (!created) await site.update({ name: s.name, address: s.address, eanCodes: s.eanCodes || site.eanCodes, CustomerId: cust.id });
     if (config.nextcloud.password) await ensureCustomerFolders(cust.folder, [safe(s.name)]).catch((e) => console.warn(`[sync] folders ${cust.folder}: ${e.message}`));

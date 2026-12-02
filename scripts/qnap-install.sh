@@ -100,8 +100,12 @@ else
   IMG="flex-procure:local"
 fi
 
-# ── 4. EMS link (least-privilege DB user) ────────────────────────────────────
-if [ -n "$EMS_DB" ]; then
+# ── 4. EMS link ──────────────────────────────────────────────────────────────
+# Preferred: the EMS MCP with an organisation token (EMS_MCP_TOKEN, minted on the
+# EMS Tokens page). Only without one does the legacy read-only DB user apply.
+if ! unset_or_placeholder EMS_MCP_TOKEN; then
+  say "EMS link: MCP ($(getenv EMS_MCP_URL))"; setenv EMS_MODE mcp
+elif [ -n "$EMS_DB" ]; then
   say "Linking to the EMS database (${EMS_DB})"
   ROOTPW="$(docker exec "$EMS_DB" printenv MARIADB_ROOT_PASSWORD 2>/dev/null || true)"
   EMS_DBNAME="$(docker exec "$EMS_DB" printenv MARIADB_DATABASE 2>/dev/null || echo ems)"

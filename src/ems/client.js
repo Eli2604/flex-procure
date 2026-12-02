@@ -23,7 +23,7 @@ function conn() {
 }
 
 /** Verify every table/column in schema.js exists; switch the adapter off if not. */
-export async function checkEmsSchema() {
+async function checkDbSchema() {
   const c = conn();
   if (!c) { state = { ok: false, reason: config.ems.mode === 'off' ? 'EMS_MODE=off' : 'EMS_DB_PASSWORD not set' }; return state; }
   try {
@@ -55,7 +55,7 @@ async function q(sql, replacements = {}) {
 const tenant = (alias = '') => (config.ems.tenantId != null ? ` AND ${alias}tenantId = :tenantId` : '');
 const T = () => ({ tenantId: config.ems.tenantId });
 
-export const ems = {
+const dbEms = {
   async sites() {
     const rows = await q(`SELECT s.id, s.name, s.address, s.lat, s.lng, s.customerId, COALESCE(c.name, s.customer) customerName
       FROM Sites s LEFT JOIN Customers c ON c.id = s.customerId WHERE 1=1${tenant('s.')}`, T());
@@ -142,3 +142,22 @@ export const ems = {
     }
   },
 };
+
+// ── Adapter selection ────────────────────────────────────────────────────────
+// mcp: the EMS's own MCP server with an organisation token (preferred).
+// db:  read-only database user (legacy; no writes).
+import { mcpEms, checkLink as checkMcpLink } from './mcpClient.js';
+
+const noWrites = async () => ({ ok: false, error: 'Writing to the EMS needs the MCP link (EMS_MCP_TOKEN); the database link is read-only.' });
+const active = () => (config.ems.mode === 'mcp' ? mcpEms : { ...dbEms, createSite: noWrites, addEnergyContract: noWrites });
+
+/** The EMS link in use — same interface whichever transport is behind it. */
+export const ems = new Proxy({}, { get: (_t, k) => active()[k] });
+
+/** Verify the link (tools present / schema matches); switches reads off when it fails. */
+export async function checkEmsSchema() {
+  if (config.ems.mode === 'off') { state = { ok: false, reason: 'EMS_MODE=off' }; return state; }
+  state = config.ems.mode === 'mcp' ? await checkMcpLink() : await checkDbSchema();
+  if (!state.ok) console.warn(`[ems] link off — ${state.reason}`);
+  return state;
+}

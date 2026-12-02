@@ -51,7 +51,7 @@ Proposed Shortcut epic: **EMS-PROCURE**.
 |---|---|---|---|
 | 2.1 | Contract/offer records with full terms; supplier register | 2 | ✅ |
 | 2.2 | One-click "accept offer" → contract | 2 | 🟡 status PATCH only |
-| 2.3 | Write accepted contracts into EMS `SiteEnergyContracts` | 5 | ⬜ needs a write grant — decide whether the link may write there |
+| 2.3 | Accept an offer → contract here + site (if new) and energy contract in the EMS via its MCP; renewal ends the previous | 5 | ✅ |
 
 ### F3 Supplier & tariff comparison
 
@@ -120,7 +120,8 @@ Proposed Shortcut epic: **EMS-PROCURE**.
 | # | Story | Est | Status |
 |---|---|---|---|
 | 12.1 | Image (web/worker/mcp), own compose project on `ems_default`, own MariaDB | 2 | ✅ |
-| 12.2 | Stand-alone EMS link: `procure_ro` + pinned schema contract + boot/sync check | 3 | ✅ tested against an EMS-shaped DB |
+| 12.2 | EMS link via the EMS MCP (6 new EMS tools, org token); DB link as fallback | 3 | ✅ hotfixed on the QNAP |
+| 12.8 | One EMS token per customer organisation (today: one) | 2 | ⬜ |
 | 12.3 | `qnap-deploy.sh` / `qnap-install.sh` | 3 | ✅ not yet run on the NAS |
 | 12.4 | CI: tests + ghcr image | 1 | ✅ activates on push |
 | 12.5 | CI job: verify `src/ems/schema.js` against the latest EMS `main` models | 2 | ⬜ |

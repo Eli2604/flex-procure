@@ -10,6 +10,7 @@ import {
 import { authenticate, requireUser, requireRole, setSession, clearSession, checkPassword, hashPassword } from './auth.js';
 import * as insights from '../services/insights.js';
 import { verifyInvoiceRecord } from '../services/verification.js';
+import { acceptOffer, pushToEms } from '../services/activation.js';
 import { ingest } from '../ingest/pipeline.js';
 import { mimeFor, browse as browseNextcloud } from '../ingest/nextcloud.js';
 import { getCategories, invalidateCategories, slugify, ICONS as CAT_ICONS } from '../catalog/categories.js';
@@ -111,6 +112,16 @@ export function createApp() {
     const { status, kind, SiteId } = req.body;
     await c.update({ status, kind, SiteId });
     res.json(c);
+  }));
+
+  // Accept an offer as the new contract (and send it to the EMS); (re)send a contract.
+  r.post('/api/contracts/:id/accept', requireRole('procurement'), wrap(async (req, res) => {
+    const out = await acceptOffer(Number(req.params.id), { by: req.user.email });
+    res.status(out.ok ? 200 : out.status || 400).json(out);
+  }));
+  r.post('/api/contracts/:id/push-to-ems', requireRole('procurement'), wrap(async (req, res) => {
+    const out = await pushToEms(Number(req.params.id), { by: req.user.email });
+    res.status(out.ok ? 200 : 400).json(out);
   }));
 
   // ── budget ──

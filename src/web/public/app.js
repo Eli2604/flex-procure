@@ -176,6 +176,7 @@ const routes = {
     view.innerHTML = `<h1>${esc(c.supplierName)} — ${esc(c.utility)} ${esc(c.kind)}</h1>
       <p>${pill(c.status, '')} ${pill(`risk ${c.riskLevel} ${c.riskScore}`, c.riskLevel)} <span class="muted">${esc(c.Site?.name || 'no site matched')}</span></p>
       <div class="grid">${kv('Start', c.startDate)}${kv('End', c.endDate)}${kv('Notice', c.noticePeriodDays != null ? `${c.noticePeriodDays} days` : '—')}${kv('Tacit renewal', c.autoRenewal ? 'yes' : 'no')}${kv('Volume', t.contractedVolumeMWh ? `${t.contractedVolumeMWh} MWh` : '—')}${kv('Tolerance', t.volumeTolerancePct != null ? `±${t.volumeTolerancePct}%` : '—')}</div>
+      ${emsPanel(c)}
       <h2>Price components</h2><div class="wrap"><table><tr><th>Name</th><th>Kind</th><th>Unit</th><th class="n">Price</th><th>Index</th><th class="n">Coef.</th><th class="n">Adder</th><th>Formula</th></tr>
       ${(t.priceComponents || []).map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.kind)}</td><td>${esc(p.unit)}</td><td class="n">${p.unitPrice ?? ''}</td><td>${esc(p.index || '')}</td><td class="n">${p.coefficient ?? ''}</td><td class="n">${p.adder ?? ''}</td><td>${esc(p.formula || '')}</td></tr>`).join('')}</table></div>
       <h2>Risk factors</h2><ul>${(c.riskFactors || []).map((f) => `<li><b>+${f.points}</b> ${esc(f.reason)}</li>`).join('') || '<li class="muted">None</li>'}</ul>
@@ -190,6 +191,17 @@ const routes = {
       <h2>Obligations</h2>${obligationsTable(c.Obligations || [])}
       <h2>Key terms</h2><ul>${(t.keyTerms || []).map((k) => `<li>${esc(k)}</li>`).join('')}</ul>
       <p><a href="#/document?id=${c.DocumentId}">Source document</a></p>`;
+    const act = async (path, confirmText) => {
+      if (confirmText && !confirm(confirmText)) return;
+      const btn = $('#emsAct'); btn.disabled = true; btn.textContent = 'Working…';
+      const r = await fetch(`api/contracts/${c.id}/${path}`, { method: 'POST', credentials: 'same-origin' });
+      const j = await r.json().catch(() => ({}));
+      if (path === 'accept' && j.contractId) { location.hash = `#/contract?id=${j.contractId}`; return; }
+      render();
+    };
+    $('#emsAct')?.addEventListener('click', () => (c.kind === 'offer'
+      ? act('accept', `Accept the ${c.supplierName} offer as the new ${c.utility} contract?\n\nThis marks the offer accepted, creates the contract here, and records it in the EMS for this site${c.Site?.emsSiteId ? '' : ' (the site is created in the EMS first)'} — the EMS then prices the site with it from ${c.startDate || 'the start date'}. The previous EMS contract for this utility ends the day before.`)
+      : act('push-to-ems', c.emsContractId ? null : `Record this contract in the EMS so it prices the site with it from ${c.startDate || 'the start date'}?`)));
   },
 
   budget: async () => {
@@ -509,6 +521,22 @@ async function adminSources() {
   sec.querySelector('#srcNew').onclick = () => open(null);
   sec.querySelectorAll('[data-src-edit]').forEach((b) => (b.onclick = () => open(sources.find((s) => String(s.id) === b.dataset.srcEdit))));
   sec.querySelectorAll('[data-src-toggle]').forEach((t) => (t.onchange = () => api(`sources/${t.dataset.srcToggle}`, { method: 'PUT', body: JSON.stringify({ enabled: t.checked }) })));
+}
+
+/** Contract/offer page: where it stands in the EMS, and the one action that moves it. */
+function emsPanel(c) {
+  const canAct = (me?.roles || []).some((r) => r === 'procurement' || r === 'admin');
+  if (c.kind === 'offer') {
+    if (c.status === 'accepted') return `<div class="card ems ok">${pill('accepted', 'ok')} This offer was accepted; see the contract it became under Renewals.</div>`;
+    return `<div class="card ems"><b>Choose this offer?</b><p class="muted small">Accepting makes it the new contract here and records it in the EMS, so the EMS prices ${esc(c.Site?.name || 'the site')} with it${c.Site?.emsSiteId ? '' : ' — the site is created in the EMS first'}.</p>
+      ${canAct ? '<button id="emsAct">Accept as the new contract</button>' : '<p class="muted small">Procurement can accept it.</p>'}</div>`;
+  }
+  const status = c.emsContractId
+    ? `${pill('in EMS', 'ok')} EMS contract #${c.emsContractId}${c.emsSyncedAt ? ` · ${esc(String(c.emsSyncedAt).slice(0, 16).replace('T', ' '))}` : ''}`
+    : c.emsSyncError ? `${pill('not in EMS', 'failed')} ${esc(c.emsSyncError)}` : `${pill('not in EMS', 'info')} Not recorded in the EMS yet.`;
+  return `<div class="card ems"><b>EMS</b> <span>${status}</span>
+    ${(c.emsSyncNotes || []).length ? `<ul class="small">${c.emsSyncNotes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+    ${canAct ? `<p><button id="emsAct" class="${c.emsContractId ? 'ghost' : ''}">${c.emsContractId ? 'Send again' : c.emsSyncError ? 'Try again' : 'Send to EMS'}</button></p>` : ''}</div>`;
 }
 
 // Same set the server pipeline accepts (src/ingest/nextcloud.js).
