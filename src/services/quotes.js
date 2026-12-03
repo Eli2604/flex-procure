@@ -9,12 +9,15 @@ export const WORKS_AREAS = ['installation_works'];
 export const EQUIPMENT_AREAS = ['solar', 'battery', 'chp', 'hvac', 'ev_charging'];
 export const isCapexArea = (a) => WORKS_AREAS.includes(a) || EQUIPMENT_AREAS.includes(a);
 
+// Rated power stated in a works quote's scope ("120 kWp rooftop PV"), so works compare per kWp.
+const kwpOf = (s) => { const m = String(s || '').match(/(\d+(?:[.,]\d+)?)\s*kWp?\b/i); return m ? [{ ratedKw: Number(m[1].replace(',', '.')), quantity: 1 }] : []; };
+
 /** One shape for both quote tables. */
 export function normalizeQuote(r, type) {
   const q = r.get ? r.get({ plain: true }) : r;
   return type === 'works'
     ? { id: q.id, type, kind: 'works', area: 'installation_works', DocumentId: q.DocumentId, SiteId: q.SiteId, supplier: q.subcontractor, reference: q.reference,
-      quotedAt: q.quotedAt, validUntil: q.validUntil, startDate: q.startDate, durationDays: q.durationDays, scope: q.scope, items: [], lines: q.lines || [],
+      quotedAt: q.quotedAt, validUntil: q.validUntil, startDate: q.startDate, durationDays: q.durationDays, scope: q.scope, items: kwpOf(q.scope), lines: q.lines || [],
       total: Number(q.totalExclVat) || 0, warrantyMonths: q.warrantyMonths, paymentTerms: q.paymentTerms, clauses: q.clauses || [], status: q.status,
       inEmsRegister: q.emsSubcontractorId ? true : null }
     : { id: q.id, type, kind: 'equipment', area: q.kind, DocumentId: q.DocumentId, SiteId: q.SiteId, supplier: q.supplier, reference: q.reference,

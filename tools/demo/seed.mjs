@@ -182,6 +182,39 @@ add(dekade, 'SolarBouw - offerte PV 120 kWp.pdf', {
       clause('delivery_commitment', 'Art. 4', 'Uitvoeringsdatum in onderling overleg, zonder vertragingsboete.', 'No start date and no delay penalty.', null),
     ] },
 });
+// ── Earlier offers and quotes at the other sites: history for Offers → Price evolution ──
+const pastOffer = (customer, ean, place, fileName, supplier, offeredAt, price, x = {}) => add(customer, fileName, {
+  docType: 'offer', industry: 'electricity', title: `${supplier} electricity offer — ${place}`, documentDate: offeredAt, siteHints: [ean],
+  summary: `${supplier} offers electricity supply for ${place}, 2027–2028.`,
+  contract: terms(supplier, ean, { offeredAt, validUntil: new Date(Date.parse(offeredAt) + 45 * 864e5).toISOString().slice(0, 10), startDate: '2027-01-01', endDate: '2028-12-31',
+    contractedVolumeMWh: 320, volumeTolerancePct: 15, priceComponents: [energy(price), fee('Vaste vergoeding', 15)], ...x }),
+});
+pastOffer(kade7, EAN.depot, 'Genk e-truck depot', 'Voltara - offerte depot Genk.pdf', 'Voltara Energie', '2026-06-18', 98, { autoRenewal: true, renewalTermMonths: 12 });
+pastOffer(dekade, EAN.warehouse, 'Roeselare warehouse', 'Nordwind Power - offerte Roeselare.pdf', 'Nordwind Power', '2026-07-14', 91, { takeOrPay: true, volumeTolerancePct: 5 });
+pastOffer(kade7, EAN.depot, 'Genk e-truck depot', 'Helios Stroom - offerte depot Genk.pdf', 'Helios Stroom', '2026-08-10', 88.5, { volumeTolerancePct: 20 });
+pastOffer(dekade, EAN.warehouse, 'Roeselare warehouse', 'Brabo Energy - offerte Roeselare.pdf', 'Brabo Energy', '2026-09-08', 94.5);
+
+const pastChp = (customer, ean, place, fileName, supplier, quotedAt, total, warrantyMonths) => add(customer, fileName, {
+  docType: 'equipment_quote', industry: 'chp', title: `${supplier} CHP unit 200 kWe — ${place}`, documentDate: quotedAt, siteHints: [ean], summary: `200 kWe CHP unit quoted for ${place}.`,
+  equipment: { supplier, vatNumber: null, quoteReference: null, quotedAt, validUntil: new Date(Date.parse(quotedAt) + 60 * 864e5).toISOString().slice(0, 10), deliveryDate: null, includesInstallation: true,
+    items: [{ description: 'WKK-unit 200 kWe, geplaatst en in dienst gesteld', brand: supplier.split(' ')[0], model: null, quantity: 1, unit: 'pcs', unitPrice: total, amount: total, ratedKw: 200, capacityKwh: null }],
+    totalExclVat: total, vatRate: 21, paymentTerms: '30% at order, 70% at commissioning', warrantyMonths, clauses: [] },
+});
+pastChp(kade7, EAN.depot, 'Genk e-truck depot', 'Kraftwerk Systems - offerte WKK Genk.pdf', 'Kraftwerk Systems NV', '2026-08-12', 203000, 24);
+pastChp(dekade, EAN.warehouse, 'Roeselare warehouse', 'Enerflex - offerte WKK Roeselare.pdf', 'Enerflex Belgium NV', '2026-09-22', 224000, 60);
+
+const pastPv = (customer, ean, place, fileName, firm, quotedAt, kwp, perKwp, warrantyMonths) => add(customer, fileName, {
+  docType: 'works_quote', industry: 'installation_works', title: `${firm} PV installation ${kwp} kWp — ${place}`, documentDate: quotedAt, siteHints: [ean], summary: `${kwp} kWp rooftop PV quoted for ${place}.`,
+  works: { subcontractor: firm, vatNumber: null, quoteReference: null, quotedAt, validUntil: new Date(Date.parse(quotedAt) + 45 * 864e5).toISOString().slice(0, 10),
+    scope: `${kwp} kWp rooftop PV: panels, inverters, mounting and AREI inspection.`, siteAddress: null, startDate: null, durationDays: null,
+    lines: [{ description: `PV-installatie ${kwp} kWp, volledig`, quantity: 1, unit: 'lot', unitPrice: kwp * perKwp, amount: kwp * perKwp }],
+    totalExclVat: kwp * perKwp, vatRate: 21, paymentTerms: '30% at order, 70% at completion', warrantyMonths, clauses: [] },
+});
+pastPv(kade7, EAN.depot, 'Genk e-truck depot', 'Ecosol - offerte PV Genk.pdf', 'Ecosol BV', '2026-06-20', 60, 790, 60);
+pastPv(dekade, EAN.warehouse, 'Roeselare warehouse', 'Zonnewerk - offerte PV Roeselare.pdf', 'Zonnewerk Installaties BV', '2026-07-09', 80, 830, 120);
+pastPv(kade7, EAN.depot, 'Genk e-truck depot', 'SolarBouw - offerte PV Genk.pdf', 'SolarBouw Comm.V.', '2026-09-15', 100, 700, 24);
+pastPv(dekade, EAN.warehouse, 'Roeselare warehouse', 'Ecosol - offerte PV Roeselare.pdf', 'Ecosol BV', '2026-10-06', 90, 765, 60);
+
 add(dekade, 'Mail Voltara - wijziging vaste vergoeding.eml', {
   docType: 'correspondence', industry: 'electricity', confidence: 0.58, title: 'Voltara notice: fixed fee change', documentDate: '2026-11-24', siteHints: [EAN.brewhouse],
   summary: 'Voltara announces that the fixed fee rises from 15 to 19 €/month from January. Unclear whether this applies to the current contract.',

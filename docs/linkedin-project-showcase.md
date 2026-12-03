@@ -40,7 +40,7 @@ Applied AI (LLM document understanding) · AI Agents · Model Context Protocol (
 Docker · Self-hosted Systems · Human-in-the-loop Systems
 
 ## Links and media
-- **Showcase video (≈1½ min, 1280×720 MP4):** [docs/media/flex-procure-linkedin.mp4](media/flex-procure-linkedin.mp4).
+- **Showcase video (≈1¾ min, 1280×720 MP4):** [docs/media/flex-procure-linkedin.mp4](media/flex-procure-linkedin.mp4).
   Recorded from the running apps with **dummy data only**. FleX Procure runs on a demo stack
   (fictional customers, suppliers, EANs and figures). The EMS part signs in to the EMS
   itself, running on a throwaway database seeded with the EMS's own fictional fixture
@@ -53,7 +53,7 @@ Docker · Self-hosted Systems · Human-in-the-loop Systems
   [budget explained](media/budget-explained.jpg) · [volume vs contracted](media/budget-vs-contracted.jpg)
 - **Architecture:** [docs/ARCHITECTURE.md](ARCHITECTURE.md)
 
-## What the video shows (≈1½ min)
+## What the video shows (≈1¾ min)
 1. **Procurement, made easy** — title.
 2. **A file drops into the customer's folder** — a CHP (WKK) quote lands in the Nextcloud
    Inbox; it is picked up, read by an LLM, filed to the right site, and the right people are told.
@@ -62,8 +62,10 @@ Docker · Self-hosted Systems · Human-in-the-loop Systems
    EMS agents on the same MCP tools.
 4. **Switch customers like accounts** — the customer menu top right; the header filter shows
    only what the site buys: utilities, works, equipment.
-5. **The dropped quote, read line by line** — supplier, items with kW, delivery, warranty.
-6. **Offers** — compared on the site's EMS-measured volume; price, risk and service.
+5. **The dropped quote, read line by line** — supplier, items with kW, delivery, warranty; then the
+   CHP quotes vendor by vendor (price per kW, budget, risk), with the advice pane beside them.
+6. **Offers in three views** — Vendors (latest offer each, with its price history), Price evolution
+   (all customers, against the Cal-27 forward) and Price vs risk.
 7. **Clause review** — "cheapest isn't safest": each clause scored, with what to ask for.
 8. **Accept → EMS** — accepting an offer writes the contract into the EMS over MCP.
 9. **Invoices** — one invoice billed 12% more than the meter measured.

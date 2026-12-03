@@ -8,7 +8,7 @@
 import { Sequelize, QueryTypes } from 'sequelize';
 import { config } from '../config.js';
 import { EMS_TABLES, EMS_WRITE_TABLES } from './schema.js';
-import { periodEnergy, monthlyRows, marketSnapshot, siteProfile } from './aggregate.js';
+import { periodEnergy, monthlyRows, marketSnapshot, forwardSeries, siteProfile } from './aggregate.js';
 
 let db = null;
 let state = { ok: false, reason: 'not checked' };
@@ -87,6 +87,13 @@ const dbEms = {
     const fwd = await q("SELECT productName, tradeDate, settlement, last FROM TradingProductPrices WHERE productName LIKE 'CAL-%' AND tradeDate >= :since",
       { since: new Date(Date.now() - 45 * 864e5) }) || [];
     return { utility, ...marketSnapshot(spot, fwd), from: start.toISOString(), to: end.toISOString() };
+  },
+
+  /** Front Cal baseload forward over the last 7 months (Price evolution's market line). */
+  async forwardSeries() {
+    const rows = await q("SELECT productName, tradeDate, settlement, last FROM TradingProductPrices WHERE productName LIKE '%CAL-%' AND tradeDate >= :since ORDER BY tradeDate",
+      { since: new Date(Date.now() - 214 * 864e5) });
+    return rows && forwardSeries(rows);
   },
 
   async profile(siteId) {

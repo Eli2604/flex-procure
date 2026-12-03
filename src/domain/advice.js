@@ -14,7 +14,8 @@ const ORDER = { high: 0, medium: 1, low: 2 };
 const eur = (n) => new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n);
 const pct = (x) => `${x > 0 ? '+' : ''}${Math.round(x * 100)}%`;
 const sorted = (items) => items.filter(Boolean).sort((a, b) => ORDER[a.priority] - ORDER[b.priority]);
-const item = (priority, title, why, intel, href) => ({ priority, title, why, intel, ...(href ? { href } : {}) });
+// about: the supplier the item concerns; the page highlights it when the item is hovered.
+const item = (priority, title, why, intel, href, about) => ({ priority, title, why, intel, ...(href ? { href } : {}), ...(about ? { about } : {}) });
 const sentence = (s) => String(s || '').trim().replace(/[.\s]+$/, '');
 const front = (market) => (market?.forwardCurve || []).find((p) => p.price != null) || null;
 
@@ -38,12 +39,12 @@ export function offersAdvice({ rec, comparison, market, cards = {}, current }) {
   if (best) {
     const note = supplierNote(best.supplier, cards[best.supplier]);
     out.push(item(note.level === 'poor' ? 'high' : 'medium', `Best offer on the table: ${best.supplier}`,
-      `${comparison.best.why}. ${note.text}${note.level === 'poor' ? ' Weigh that before you sign, or ask for a service credit.' : ''}`, ['offers', 'supplier']));
+      `${comparison.best.why}. ${note.text}${note.level === 'poor' ? ' Weigh that before you sign, or ask for a service credit.' : ''}`, ['offers', 'supplier'], null, best.supplier));
     const cheapest = [...comparison.rows].filter((r) => r.annualCost > 0 && !r.expired).sort((a, b) => a.annualCost - b.annualCost)[0];
     if (cheapest && cheapest.id !== best.id) {
       const worst = cheapest.risk?.factors?.[0]?.reason;
       out.push(item('low', `${cheapest.supplier} is cheapest, by ${eur(best.annualCost - cheapest.annualCost)} a year`,
-        `It ranks lower on terms or service${worst ? `: ${sentence(worst)}` : ''}. Ask them to fix that clause and it may become the best offer.`, ['offers', 'contract']));
+        `It ranks lower on terms or service${worst ? `: ${sentence(worst)}` : ''}. Ask them to fix that clause and it may become the best offer.`, ['offers', 'contract'], null, cheapest.supplier));
     }
     const f = front(market);
     if (f && best.perMWh) {
@@ -54,7 +55,7 @@ export function offersAdvice({ rec, comparison, market, cards = {}, current }) {
     }
   } else if (comparison) out.push(item('medium', 'No offers for this site yet', 'Request at least three; the comparison uses this site\'s measured volume.', ['offers']));
   if (current && comparison?.rows?.length && !comparison.rows.some((r) => r.supplier === current.supplier)) {
-    out.push(item('low', `No renewal offer from ${current.supplier} (current supplier)`, 'Ask for one: the incumbent often matches the best offer to keep the customer.', ['contract', 'offers']));
+    out.push(item('low', `No renewal offer from ${current.supplier} (current supplier)`, 'Ask for one: the incumbent often matches the best offer to keep the customer.', ['contract', 'offers'], null, current.supplier));
   }
   return sorted(out);
 }
@@ -141,14 +142,14 @@ export function quotesAdvice({ cmp, cards = {} }) {
   const best = cmp.best && cmp.rows.find((r) => r.id === cmp.best.id);
   if (!best) return [item('medium', 'No quotes yet', 'Ask at least three suppliers; quotes dropped in the customer folder appear here.', ['offers'])];
   const asks = best.risk.clauseRisks.filter((c) => c.score >= 6).slice(0, 2).map((c) => c.ask);
-  out.push(item('medium', `Go with ${best.supplier}${asks.length ? ', after negotiating' : ''}`, `${cmp.best.why}.${asks.length ? ` Ask: ${asks.join(' ')}` : ''}`, ['offers', 'contract']));
+  out.push(item('medium', `Go with ${best.supplier}${asks.length ? ', after negotiating' : ''}`, `${cmp.best.why}.${asks.length ? ` Ask: ${asks.join(' ')}` : ''}`, ['offers', 'contract'], null, best.supplier));
   const cheap = cmp.cheapest && cmp.rows.find((r) => r.id === cmp.cheapest.id);
   if (cheap) out.push(item('low', `${cheap.supplier} is ${eur(best.total - cheap.total)} cheaper, but riskier`,
-    `${cheap.risk.factors.slice(0, 2).map((f) => `${sentence(f.reason)}.`).join(' ')} If they fix that, it becomes the better deal.`, ['offers', 'contract']));
-  if (cmp.budget != null && best.total > cmp.budget) out.push(item('high', `${best.supplier} is ${eur(best.total - cmp.budget)} over the budget of ${eur(cmp.budget)}`, 'Negotiate, or raise the budget before accepting.', ['budget']));
+    `${cheap.risk.factors.slice(0, 2).map((f) => `${sentence(f.reason)}.`).join(' ')} If they fix that, it becomes the better deal.`, ['offers', 'contract'], null, cheap.supplier));
+  if (cmp.budget != null && best.total > cmp.budget) out.push(item('high', `${best.supplier} is ${eur(best.total - cmp.budget)} over the budget of ${eur(cmp.budget)}`, 'Negotiate, or raise the budget before accepting.', ['budget'], null, best.supplier));
   const soon = cmp.rows.filter((r) => r.validUntil && !r.expired && (new Date(r.validUntil) - new Date()) / 864e5 <= 30);
-  for (const r of soon) out.push(item('medium', `${r.supplier}'s quote expires on ${r.validUntil}`, 'Decide or ask for an extension before then; prices are rarely held after expiry.', ['offers']));
-  for (const r of cmp.rows) { const n = supplierNote(r.supplier, cards[r.supplier]); if (n.level === 'poor') out.push(item('medium', `Supplier record: ${r.supplier}`, n.text, ['supplier'])); }
+  for (const r of soon) out.push(item('medium', `${r.supplier}'s quote expires on ${r.validUntil}`, 'Decide or ask for an extension before then; prices are rarely held after expiry.', ['offers'], null, r.supplier));
+  for (const r of cmp.rows) { const n = supplierNote(r.supplier, cards[r.supplier]); if (n.level === 'poor') out.push(item('medium', `Supplier record: ${r.supplier}`, n.text, ['supplier'], null, r.supplier)); }
   return sorted(out);
 }
 
@@ -160,7 +161,7 @@ export function invoicesAdvice({ invoices, cards = {} }) {
   if (differs.length) out.push(item('high', `Claim ${eur(claim)} back on ${differs.length} invoice${differs.length > 1 ? 's' : ''}`, 'Each was billed above the contract price or the measured volume; the invoice page lists the lines to dispute.', ['invoices', 'site', 'contract'], '#/invoices?status=differs'));
   const bySupplier = {};
   for (const i of invoices) { const s = (bySupplier[i.supplierName] ??= { n: 0, bad: 0 }); s.n++; if (i.verificationStatus === 'differs') s.bad++; }
-  for (const [name, s] of Object.entries(bySupplier)) if (s.bad >= 2) out.push(item('medium', `${name} got ${s.bad} of ${s.n} invoices wrong`, `A pattern, not a one-off: raise it with them, and count it at the next tender. ${supplierNote(name, cards[name]).text}`, ['invoices', 'supplier']));
+  for (const [name, s] of Object.entries(bySupplier)) if (s.bad >= 2) out.push(item('medium', `${name} got ${s.bad} of ${s.n} invoices wrong`, `A pattern, not a one-off: raise it with them, and count it at the next tender. ${supplierNote(name, cards[name]).text}`, ['invoices', 'supplier'], null, name));
   const unverified = invoices.filter((i) => i.verificationStatus === 'unverified').length;
   if (unverified) out.push(item('low', `${unverified} invoice${unverified > 1 ? 's' : ''} can't be checked against the meter`, 'No EMS meter data for that site or period: link the site\'s meter in the EMS to check them.', ['site', 'invoices'], '#/invoices?status=unverified'));
   return sorted(out);
@@ -175,9 +176,9 @@ export function renewalsAdvice({ rows, market, offersByContract = {}, cards = {}
     if (r.noticeKnown !== false && r.daysToNotice >= 0 && r.daysToNotice <= 120) {
       out.push(item(r.daysToNotice <= 30 ? 'high' : 'medium', `${r.supplier}: decide by ${r.noticeDeadline} (${r.daysToNotice} days)`,
         `${r.autoRenewal ? 'Renews tacitly otherwise. ' : ''}${offers ? `${offers} offer${offers > 1 ? 's' : ''} on the table for this site.` : 'No offers on the table yet: start the tender now.'}${note.level === 'poor' ? ` ${note.text}` : ''}`,
-        ['contract', 'offers', ...(note.level === 'poor' ? ['supplier'] : [])], `#/contract?id=${r.id}`));
+        ['contract', 'offers', ...(note.level === 'poor' ? ['supplier'] : [])], `#/contract?id=${r.id}`, r.supplier));
     } else if (r.tenderStart && new Date(r.tenderStart) <= now && !offers) {
-      out.push(item('medium', `${r.supplier}: the tender should have started on ${r.tenderStart}`, `Ends ${r.endDate}; no offers received yet.`, ['contract', 'offers'], `#/contract?id=${r.id}`));
+      out.push(item('medium', `${r.supplier}: the tender should have started on ${r.tenderStart}`, `Ends ${r.endDate}; no offers received yet.`, ['contract', 'offers'], `#/contract?id=${r.id}`, r.supplier));
     }
   }
   if (rows.length && market?.trend30dPct != null && Math.abs(market.trend30dPct) > 5) {
@@ -195,10 +196,10 @@ export function suppliersAdvice({ cards }) {
   for (const c of scored) {
     const n = supplierNote(c.supplier, c);
     if (n.level === 'poor') out.push(item(c.score < 60 ? 'high' : 'medium', `${c.supplier}: ${c.metrics?.overbilledEur > 0 ? 'claim back and raise it' : 'weak record'}`,
-      `${n.text} Ask for a credit and an explanation; count it in the next tender, or leave them out if it continues.`, ['supplier', 'invoices']));
+      `${n.text} Ask for a credit and an explanation; count it in the next tender, or leave them out if it continues.`, ['supplier', 'invoices'], null, c.supplier));
   }
   const top = [...scored].filter((c) => supplierNote(c.supplier, c).level === 'good').sort((a, b) => b.score - a.score)[0];
-  if (top && top.score >= 75) out.push(item('low', `Invite ${top.supplier} to the next tender`, `Clean record here (score ${top.score}).`, ['supplier']));
+  if (top && top.score >= 75) out.push(item('low', `Invite ${top.supplier} to the next tender`, `Clean record here (score ${top.score}).`, ['supplier'], null, top.supplier));
   const unknown = cards.filter((c) => !c.metrics?.invoicesVerified);
   if (unknown.length) out.push(item('low', `${unknown.length} supplier${unknown.length > 1 ? 's' : ''} without a checked invoice yet`, `${unknown.map((c) => c.supplier).join(', ')}: their score rests on offers only.`, ['supplier']));
   return sorted(out);

@@ -45,7 +45,7 @@ export const PERIOD_COSTS = Object.fromEntries(SITES.map((s) => [s.id, months('2
 })]));
 
 export const FORWARDS = [
-  { product: 'BE CAL-27 Base', latest: { tradeDate: '2026-11-30', priceEurMwh: 96.4 }, first: { tradeDate: '2026-10-15', priceEurMwh: 91.2 } },
+  { product: 'BE CAL-27 Base', latest: { tradeDate: '2026-11-30', priceEurMwh: 96.4 }, first: { tradeDate: '2026-06-01', priceEurMwh: 84.6 } },
   { product: 'BE Q1-27 Base', latest: { tradeDate: '2026-11-30', priceEurMwh: 112.8 }, first: { tradeDate: '2026-10-15', priceEurMwh: 104.5 } },
 ];
 

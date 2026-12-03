@@ -1,0 +1,597 @@
+<title>Advice and Offers Layout</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: two decisions, each a set of live mocks of the app frame with trade-offs underneath. */
+:root{
+  --page:#F3F6FB; --surface:#FFFFFF; --ink:#0E1A33; --muted:#5B6884; --line:#DCE3EE;
+  --navy:#0B1740; --navy-2:#13235A; --navy-ink:#E8EEFA;
+  --teal:#13B8A0; --teal-strong:#0B8F7D; --teal-soft:#DDF6F1;
+  --warn:#B4560F; --warn-soft:#FDEBDC; --bad:#C0283D; --bad-soft:#FBE3E7; --info:#2C5F7C; --info-soft:#E3EEF5;
+  --s1:#0B7391; --s2:#E2475F; --s3:#7A5AF8; --s4:#B4560F; --fwd:#5B6884;
+  --shadow:0 18px 50px rgba(11,23,64,.16);
+  --display:'Sora',system-ui,sans-serif; --body:'Hanken Grotesk',system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --page:#0A1020; --surface:#121B30; --ink:#E6ECF7; --muted:#9AA8C4; --line:#24324F;
+  --navy:#070E24; --navy-2:#111D44; --teal-soft:#123A38; --warn-soft:#3A2614; --bad-soft:#3B1720; --info-soft:#14283A;
+  --s1:#4FC3E0; --s2:#FF7A92; --s3:#A894FF; --s4:#F0A93B; --fwd:#9AA8C4; --shadow:0 18px 50px rgba(0,0,0,.5); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --page:#0A1020; --surface:#121B30; --ink:#E6ECF7; --muted:#9AA8C4; --line:#24324F;
+  --navy:#070E24; --navy-2:#111D44; --teal-soft:#123A38; --warn-soft:#3A2614; --bad-soft:#3B1720; --info-soft:#14283A;
+  --s1:#4FC3E0; --s2:#FF7A92; --s3:#A894FF; --s4:#F0A93B; --fwd:#9AA8C4; --shadow:0 18px 50px rgba(0,0,0,.5); color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--page);color:var(--ink);font:16px/1.55 var(--body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:40px 64px}
+.wrap{max-width:1180px;margin:0 auto;display:grid;gap:52px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(28px,4vw,40px)} h2{font-size:26px} h3{font-size:18px}
+.lede{max-width:70ch;color:var(--muted);margin:10px 0 0}
+.eyebrow{font:600 12px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--teal-strong)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--page);padding:10px 0}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:21;background:var(--page)}
+.tabs a{font:600 14px var(--body);color:var(--ink);text-decoration:none;border:1px solid var(--line);background:var(--surface);padding:7px 14px;border-radius:999px}
+.tabs a:hover,.tabs a:focus-visible{border-color:var(--teal);outline:none}
+.part{display:grid;gap:30px}
+.part-head{display:grid;gap:8px;border-top:2px solid var(--ink);padding-top:18px}
+section.prop{display:grid;gap:14px;scroll-margin-top:70px}
+.prop-head{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.prop-head .tag{font:700 13px var(--display);color:#fff;background:var(--navy);border-radius:8px;padding:3px 9px}
+.prop-head .rec{font:700 12px var(--body);color:var(--teal-strong);background:var(--teal-soft);border-radius:999px;padding:2px 10px}
+.prop-head p{flex-basis:100%;margin:0;color:var(--muted);max-width:76ch}
+.hint{font-size:13px;color:var(--muted);margin:0}
+.tradeoffs{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.tradeoffs div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 16px;min-width:0}
+.tradeoffs b{font-family:var(--display);font-size:14px}
+.tradeoffs ul{margin:6px 0 0;padding-left:18px;font-size:14px}
+.verdict{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--teal);border-radius:12px;padding:16px 18px;max-width:86ch}
+.verdict p{margin:6px 0 0}
+
+/* ── mock app frame ── */
+.frame{border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:var(--shadow);overflow-x:auto}
+.app{display:grid;grid-template-columns:190px 1fr;min-height:560px;min-width:900px;position:relative;font-size:13.5px;overflow:hidden;border-radius:14px}
+.side{background:var(--navy);color:var(--navy-ink);padding:12px 8px;display:flex;flex-direction:column;gap:2px}
+.brand{font:700 14px var(--display);padding:4px 8px 12px}.brand span{color:#2EE6C8}
+.side a{color:var(--navy-ink);text-decoration:none;padding:6px 10px;border-radius:7px;font-weight:500;font-size:13px}
+.side a.on{background:var(--navy-2);box-shadow:inset 3px 0 0 #2EE6C8}
+.main{display:flex;flex-direction:column;min-width:0;background:var(--page)}
+.top{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--surface);min-height:52px}
+.crumb{font-size:12px;color:var(--muted)}.crumb b{display:block;color:var(--ink);font:600 14px var(--display)}
+.spacer{flex:1}
+.util{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px;gap:2px;font-size:12px}
+.util span{padding:3px 10px;border-radius:999px;color:var(--muted)}.util span.on{background:var(--info);color:#fff}
+.av{width:30px;height:30px;border-radius:50%;background:#0E8F6E;color:#fff;font:700 11px var(--display);display:grid;place-items:center}
+.btn{font:600 12.5px var(--body);border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:5px 12px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.btn:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.btn.on{border-color:var(--teal);background:var(--teal-soft);color:var(--teal-strong)}
+.btn .dot{width:8px;height:8px;border-radius:50%;background:var(--bad)}
+.btn .n{background:var(--bad);color:#fff;border-radius:999px;font-size:11px;padding:0 6px}
+.body{display:grid;grid-template-columns:1fr;min-height:0;flex:1}
+.body.withpane{grid-template-columns:1fr 300px}
+.content{padding:16px;display:grid;gap:12px;align-content:start;min-width:0}
+.content h4{margin:0;font:600 19px var(--display)}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.cards div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0;font-size:12.5px}
+.cards b{display:block;font:600 13px var(--display)}
+.cards .best{border-left:3px solid var(--teal)}.cards .cheap{border-left:3px solid var(--warn)}
+table.t{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-variant-numeric:tabular-nums;font-size:12.5px}
+.t th{font:600 10.5px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;padding:8px 10px;background:var(--surface)}
+.t td{padding:8px 10px;border-top:1px solid var(--line)}
+.t .n{text-align:right}
+.t tr.hl td{background:var(--info-soft)}
+.t tr.sel td{background:var(--teal-soft)}
+.pill{display:inline-block;border-radius:999px;font-size:10.5px;font-weight:700;padding:1px 8px;white-space:nowrap}
+.pill.ok{background:var(--teal-soft);color:var(--teal-strong)}.pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.bad{background:var(--bad-soft);color:var(--bad)}.pill.muted{background:var(--page);color:var(--muted);border:1px solid var(--line)}
+.mark{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--warn-soft);color:var(--warn);font:700 11px var(--display);cursor:pointer;margin-left:6px;border:0}
+.mark.bad{background:var(--bad-soft);color:var(--bad)}
+
+/* advice pane, drawer, items */
+.pane{border-left:1px solid var(--line);background:var(--surface);padding:14px;display:grid;gap:10px;align-content:start;min-width:0}
+.pane h5{margin:0;font:600 14px var(--display);display:flex;gap:8px;align-items:center}
+.pane .sub{font-size:11.5px;color:var(--muted);margin:-6px 0 0}
+.adv{border:1px solid var(--line);border-radius:10px;padding:9px 10px;display:grid;gap:3px;font-size:12.5px;background:var(--surface);cursor:default}
+.adv:hover,.adv.hl{border-color:var(--info)}
+.adv .ttl{font-weight:700;display:flex;gap:6px;align-items:baseline}
+.adv .why{color:var(--muted)}
+.adv .intel{display:flex;gap:4px;flex-wrap:wrap}
+.adv .intel span{font-size:10.5px;background:var(--page);border:1px solid var(--line);border-radius:999px;padding:0 7px;color:var(--muted)}
+.adv.high{border-left:3px solid var(--bad)}.adv.medium{border-left:3px solid var(--warn)}.adv.low{border-left:3px solid var(--teal)}
+.drawer{position:absolute;top:52px;right:0;bottom:0;width:330px;background:var(--surface);border-left:1px solid var(--line);box-shadow:-18px 0 40px rgba(11,23,64,.18);padding:14px;display:grid;gap:10px;align-content:start;transform:translateX(100%);transition:transform .25s ease;z-index:5}
+.drawer.open{transform:none}
+.drawer .x{position:absolute;top:10px;right:10px}
+.pop{position:absolute;width:280px;z-index:6;box-shadow:var(--shadow)}
+@media (prefers-reduced-motion:reduce){.drawer{transition:none}}
+
+/* offers mocks */
+.segtabs{display:inline-flex;border-bottom:1px solid var(--line);gap:4px}
+.segtabs button{font:600 13px var(--body);background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:8px 12px;cursor:pointer}
+.segtabs button.on{color:var(--ink);border-bottom-color:var(--teal)}
+.segtabs button:focus-visible{outline:2px solid var(--teal)}
+.chart{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.chart svg{width:100%;height:auto;display:block}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--muted)}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.cols{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.vcol{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:6px;align-content:start;font-size:12.5px;min-width:0}
+.vcol.best{border-color:var(--teal);box-shadow:0 0 0 2px var(--teal-soft)}
+.vcol h6{margin:0;font:600 14px var(--display)}
+.vcol .big{font:700 20px var(--display);font-variant-numeric:tabular-nums}
+.vcol .row{display:flex;justify-content:space-between;gap:8px;border-top:1px dashed var(--line);padding-top:5px}
+.vcol .row span:first-child{color:var(--muted)}
+.spark{height:28px}
+.matrix{display:grid;grid-template-columns:150px repeat(5,1fr);gap:4px;font-size:12px;font-variant-numeric:tabular-nums}
+.matrix .h{color:var(--muted);font:600 10.5px var(--body);text-transform:uppercase;letter-spacing:.05em;padding:4px}
+.matrix .s{font-weight:700;padding:8px 4px}
+.matrix .c{border-radius:8px;padding:8px;text-align:center;border:1px solid var(--line);background:var(--surface);cursor:pointer}
+.matrix .c:empty{background:transparent;border-style:dashed;cursor:default}
+.matrix .c.picked{outline:2px solid var(--teal)}
+.tray{display:flex;gap:10px;align-items:center;background:var(--navy);color:var(--navy-ink);border-radius:12px;padding:10px 14px;font-size:12.5px;flex-wrap:wrap}
+.tray .chip{background:var(--navy-2);border-radius:999px;padding:3px 10px}
+.diff{display:grid;grid-template-columns:140px repeat(3,1fr);font-size:12.5px;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.diff div{padding:7px 10px;border-top:1px solid var(--line);min-width:0}
+.diff .k{color:var(--muted)}
+.diff .hd{font:600 12.5px var(--display);border-top:0;background:var(--page)}
+.diff .worse{color:var(--bad);font-weight:600}.diff .better{color:var(--teal-strong);font-weight:600}
+.small{font-size:12px;color:var(--muted)}
+</style>
+
+<div class="wrap">
+  <header style="display:grid;gap:10px">
+    <span class="eyebrow">FleX Procure · design proposals · demo data</span>
+    <h1>Where advice lives, and how offers are compared</h1>
+    <p class="lede">Two decisions. First: where the advice sits now that every page has its own. It currently pushes the page down between the title and the content. Second: the Offers page mixes two questions. It asks who to choose now, and how the prices moved over time. Each proposal below is a working mock; click the buttons in it.</p>
+  </header>
+  <nav class="tabs" aria-label="Proposals">
+    <a href="#advice-a">Advice A · help pane</a><a href="#advice-b">Advice B · drawer</a><a href="#advice-c">Advice C · in place</a>
+    <a href="#offers-r2">Offers · round 2</a><a href="#offers-a">Offers A · two tabs</a><a href="#offers-b">Offers B · vendor columns</a><a href="#offers-c">Offers C · rounds matrix</a>
+  </nav>
+
+  <!-- ═════════ PART 1: ADVICE ═════════ -->
+  <div class="part">
+    <div class="part-head"><span class="eyebrow">Decision 1</span><h2>Where the advice lives</h2>
+      <p class="lede" style="margin:0">Same advice items in all three (Offers, Antwerpen brewhouse, electricity). What changes is where they sit and how they relate to the rows they talk about.</p></div>
+
+    <section class="prop" id="advice-a">
+      <div class="prop-head"><span class="tag">A</span><h3>Help pane on the right</h3><span class="rec">Chosen</span>
+        <p>A docked pane beside the content, like a help or inspector panel. Open by default on wide screens; the header button collapses it, and the choice is remembered. Hover an advice item and the row it's about lights up; hover the row and its advice lights up.</p></div>
+      <div class="frame"><div class="app" data-mock="a">
+        <aside class="side"><div class="brand">Fle<span>X</span> Procure</div><a>Overview</a><a>Documents</a><a class="on">Offers</a><a>Budget</a><a>Invoices</a><a>Renewals</a><a>Suppliers</a></aside>
+        <div class="main">
+          <div class="top"><div class="crumb"><b>Antwerpen brewhouse</b>Brouwerij De Kade</div><span class="spacer"></span>
+            <span class="util"><span>Everything</span><span class="on">Electricity</span><span>Works</span><span>CHP</span></span>
+            <button class="btn on" data-toggle-pane aria-pressed="true">Advice <span class="n">1</span></button><span class="av">BD</span></div>
+          <div class="body withpane">
+            <div class="content" data-offers-basic></div>
+            <aside class="pane" data-pane><h5>Advice for this page</h5><p class="sub">Based on contract terms · market prices · EMS site data · supplier record</p><div data-advice-list></div></aside>
+          </div>
+        </div>
+      </div></div>
+      <p class="hint">Try: hover “Nordwind Power is cheapest” and the Nordwind row lights up. Click <b>Advice</b> to collapse the pane.</p>
+      <div class="tradeoffs">
+        <div><b>For</b><ul><li>The page starts with its own content again.</li><li>Advice stays visible while you scroll the table it talks about.</li><li>Links advice to rows, so it reads as help, not a banner.</li><li>Same place on every page: people learn where to look.</li></ul></div>
+        <div><b>Against</b><ul><li>Takes about 300 px of width; tables get narrower.</li><li>Below ~1200 px it has to become the drawer (B), so B is built too.</li></ul></div>
+      </div>
+    </section>
+
+    <section class="prop" id="advice-b">
+      <div class="prop-head"><span class="tag">B</span><h3>Drawer from the header</h3>
+        <p>The content keeps the full width. An <b>Advice</b> button in the header carries a red dot when something is urgent, and opens a drawer over the right side. Closed by default.</p></div>
+      <div class="frame"><div class="app" data-mock="b">
+        <aside class="side"><div class="brand">Fle<span>X</span> Procure</div><a>Overview</a><a>Documents</a><a class="on">Offers</a><a>Budget</a><a>Invoices</a><a>Renewals</a><a>Suppliers</a></aside>
+        <div class="main">
+          <div class="top"><div class="crumb"><b>Antwerpen brewhouse</b>Brouwerij De Kade</div><span class="spacer"></span>
+            <span class="util"><span>Everything</span><span class="on">Electricity</span><span>Works</span><span>CHP</span></span>
+            <button class="btn" data-toggle-drawer aria-expanded="false"><span class="dot"></span>Advice · 4</button><span class="av">BD</span></div>
+          <div class="body"><div class="content" data-offers-basic></div></div>
+          <aside class="drawer" data-drawer><button class="btn x" data-toggle-drawer>Close</button><h5 style="margin:0;font:600 14px var(--display)">Advice for this page</h5><p class="sub small" style="margin:-4px 0 0">Based on contract terms · market · EMS site data · supplier record</p><div data-advice-list></div></aside>
+        </div>
+      </div></div>
+      <p class="hint">Try: click <b>Advice · 4</b> in the header.</p>
+      <div class="tradeoffs">
+        <div><b>For</b><ul><li>Nothing competes with the table for space.</li><li>Works the same on a laptop and a phone.</li><li>The red dot still says when something is urgent.</li></ul></div>
+        <div><b>Against</b><ul><li>Out of sight, so easily never opened: the urgent “decide by 30 Dec” sits behind a click.</li><li>Covers the table while open, so you can't read both.</li></ul></div>
+      </div>
+    </section>
+
+    <section class="prop" id="advice-c">
+      <div class="prop-head"><span class="tag">C</span><h3>In place, next to what it's about</h3>
+        <p>Each advice item attaches to the thing it concerns: a marker on the Voltara contract line, on the Nordwind row, on the best-offer card. Click a marker for the advice. Advice that concerns the whole page (market, structure) goes in a single line under the title.</p></div>
+      <div class="frame"><div class="app" data-mock="c">
+        <aside class="side"><div class="brand">Fle<span>X</span> Procure</div><a>Overview</a><a>Documents</a><a class="on">Offers</a><a>Budget</a><a>Invoices</a><a>Renewals</a><a>Suppliers</a></aside>
+        <div class="main">
+          <div class="top"><div class="crumb"><b>Antwerpen brewhouse</b>Brouwerij De Kade</div><span class="spacer"></span>
+            <span class="util"><span>Everything</span><span class="on">Electricity</span><span>Works</span><span>CHP</span></span><span class="av">BD</span></div>
+          <div class="body"><div class="content" data-offers-inline></div></div>
+        </div>
+      </div></div>
+      <p class="hint">Try: click the round markers.</p>
+      <div class="tradeoffs">
+        <div><b>For</b><ul><li>Advice is read exactly where the decision is made.</li><li>No extra panel at all.</li></ul></div>
+        <div><b>Against</b><ul><li>Advice without a row to attach to (market timing, budget structure) needs a second place anyway.</li><li>Markers are easy to miss; no overview of everything to do on the page.</li><li>Every page needs its own anchoring: the most work to build.</li></ul></div>
+      </div>
+    </section>
+
+    <div class="verdict"><b>Decision (3 December 2026): A, the help pane on the right.</b> Below about 1200 px it becomes B's drawer; advice about a row highlights that row.</div>
+    <div class="verdict" style="border-left-color:var(--line)"><b>Recommendation at the time: A, with B as its narrow-screen form, and C's row link.</b>
+      <p>A docked help pane on the right, open by default and collapsible. Under about 1200 px it turns into B's drawer, with the red dot when something is urgent. Each advice item that concerns a row gets that row highlighted (C's strength) without separate markers.</p></div>
+  </div>
+
+  <!-- ═════════ PART 2 (round 2): OFFERS BUILT ON B ═════════ -->
+  <div class="part" id="offers-r2">
+    <div class="part-head"><span class="eyebrow">Decision 2 · round 2</span><h2>Offers, built on vendor columns</h2>
+      <p class="lede" style="margin:0">Option B from round 1, extended. The Offers page gets three views of the same offers, switched with tabs. <b>Vendors</b> has a column per supplier, each with its prices over time against the market. <b>Price evolution</b> shows the market for a utility, works or equipment area over time, across all customers, with each vendor's offers on it. <b>Price vs risk</b> plots offers on two measures you choose.</p></div>
+
+    <section class="prop">
+      <div class="frame"><div class="app" data-mock="r2" style="min-width:1120px">
+        <aside class="side"><div class="brand">Fle<span>X</span> Procure</div><a>Overview</a><a>Documents</a><a class="on">Offers</a><a>Budget</a><a>Invoices</a><a>Renewals</a><a>Suppliers</a></aside>
+        <div class="main">
+          <div class="top"><div class="crumb"><b>Antwerpen brewhouse</b>Brouwerij De Kade</div><span class="spacer"></span>
+            <span class="util" data-r2area><span class="on" data-area="el">Electricity</span><span data-area="pv">Solar</span><span data-area="chp">CHP</span></span>
+            <button class="btn on" aria-pressed="true" tabindex="-1">Advice <span class="n">1</span></button><span class="av">BD</span></div>
+          <div class="body withpane">
+            <div class="content">
+              <h4 data-r2title>Offers — electricity</h4>
+              <div class="segtabs" role="tablist"><button role="tab" class="on" data-r2tab="vendors" aria-selected="true">Vendors</button><button role="tab" data-r2tab="evo" aria-selected="false">Price evolution</button><button role="tab" data-r2tab="matrix" aria-selected="false">Price vs risk</button></div>
+              <div data-r2panel="vendors"></div>
+              <div data-r2panel="evo" hidden></div>
+              <div data-r2panel="matrix" hidden></div>
+            </div>
+            <aside class="pane"><h5>Advice for this page</h5><p class="sub">The chosen help pane, as it would sit here</p><div data-r2advice style="display:grid;gap:8px"></div></aside>
+          </div>
+        </div>
+      </div></div>
+      <p class="hint">Try: switch the area in the header (Electricity · Solar · CHP), the three tabs, and the two axis menus in <b>Price vs risk</b>.</p>
+      <div class="tradeoffs">
+        <div><b>Vendors</b><ul><li>One column per supplier with its latest offer, and a chart of all its offers on one shared scale, so columns compare at a glance.</li><li>The market sits behind each vendor's line: a re-quote that falls while the market rises is a real concession.</li><li>Above 4 suppliers the columns scroll sideways; the best is always first.</li></ul></div>
+        <div><b>Price evolution</b><ul><li>For one area across all customers: the market index (electricity forward, or the median quote for works and equipment) and every vendor's offers on it.</li><li>Shows which vendors follow the market, which stay expensive, and who got cheaper over time.</li><li>Unit follows the area: €/MWh, €/kWp, €/kWe.</li></ul></div>
+        <div><b>Price vs risk</b><ul><li>Each offer is a dot; the best corner (cheap and safe) is shaded.</li><li>Pick any two measures: price, risk, supplier service, volume band, contract term, warranty, advance payment.</li><li>Dominated offers (another is cheaper <i>and</i> safer) are greyed out.</li></ul></div>
+      </div>
+      <div class="verdict"><b>Decision (3 December 2026): round 2 chosen and built.</b> These three tabs replace the current Offers layout.</div><div class="verdict" style="border-left-color:var(--line)"><b>Proposal: these three tabs replace the current Offers layout.</b>
+        <p>Vendors becomes the default view for one site. Price evolution also works without a site chosen, since it looks across customers. The ranking table moves under the Vendors columns as “all details”, so nothing currently shown is lost.</p></div>
+    </section>
+  </div>
+
+  <!-- ═════════ PART 2: OFFERS (round 1) ═════════ -->
+  <div class="part">
+    <div class="part-head"><span class="eyebrow">Decision 2 · round 1 (superseded by round 2)</span><h2>Offers: compare vendors, and see prices over time</h2>
+      <p class="lede" style="margin:0">Today one page holds the ranking, the best/worst cards and a small “offers through time” chart underneath. Two questions get mixed. <b>Who do we pick now?</b> needs each supplier's latest offer side by side. <b>How did prices move?</b> needs every version, re-issues and the market alongside.</p></div>
+
+    <section class="prop" id="offers-a">
+      <div class="prop-head"><span class="tag">A</span><h3>Two tabs: Compare · Price history</h3><span class="rec">Recommended</span>
+        <p><b>Compare</b> ranks the latest offer of each supplier for this site, with a tick-box to put two or three side by side (what differs is highlighted). <b>Price history</b> plots every offer and re-issue over time against the market forward, with a table of how each supplier moved.</p></div>
+      <div class="frame"><div class="app" data-mock="oa">
+        <aside class="side"><div class="brand">Fle<span>X</span> Procure</div><a>Overview</a><a>Documents</a><a class="on">Offers</a><a>Budget</a><a>Invoices</a><a>Renewals</a><a>Suppliers</a></aside>
+        <div class="main">
+          <div class="top"><div class="crumb"><b>Antwerpen brewhouse</b>Brouwerij De Kade</div><span class="spacer"></span><span class="util"><span>Everything</span><span class="on">Electricity</span><span>Works</span></span><span class="av">BD</span></div>
+          <div class="body"><div class="content">
+            <h4>Offers — electricity</h4>
+            <div class="segtabs" role="tablist"><button role="tab" class="on" data-otab="cmp" aria-selected="true">Compare (4 suppliers)</button><button role="tab" data-otab="hist" aria-selected="false">Price history (5 offers)</button></div>
+            <div data-opanel="cmp"></div>
+            <div data-opanel="hist" hidden></div>
+          </div></div>
+        </div>
+      </div></div>
+      <p class="hint">Try: tick two or three suppliers, then switch to <b>Price history</b>.</p>
+      <div class="tradeoffs">
+        <div><b>For</b><ul><li>Each tab answers one question; the decision view stays short.</li><li>Side-by-side shows what actually differs (price, risk, tolerance, renewal).</li><li>History shows re-issues as steps (Voltara v1 → v2) and the market under them, so “is this a good price?” has context.</li></ul></div>
+        <div><b>Against</b><ul><li>History is one click away, so the market context isn't on the decision view. The Compare tab keeps one line of it (“best offer vs Cal-27”).</li></ul></div>
+      </div>
+    </section>
+
+    <section class="prop" id="offers-b">
+      <div class="prop-head"><span class="tag">B</span><h3>Vendor columns with a price trail</h3>
+        <p>One page, laid out like a pricing table: a column per supplier with its latest offer, key terms and risk. Each column carries a small sparkline of that supplier's earlier offers. No separate history.</p></div>
+      <div class="frame"><div class="app" data-mock="ob">
+        <aside class="side"><div class="brand">Fle<span>X</span> Procure</div><a>Overview</a><a>Documents</a><a class="on">Offers</a><a>Budget</a><a>Invoices</a><a>Renewals</a><a>Suppliers</a></aside>
+        <div class="main">
+          <div class="top"><div class="crumb"><b>Antwerpen brewhouse</b>Brouwerij De Kade</div><span class="spacer"></span><span class="util"><span>Everything</span><span class="on">Electricity</span><span>Works</span></span><span class="av">BD</span></div>
+          <div class="body"><div class="content"><h4>Offers — electricity</h4><div class="cols" data-vcols></div>
+            <p class="small">Columns sorted by overall score. Sparkline: that supplier's offers over the last 3 months (€/MWh all-in).</p></div></div>
+        </div>
+      </div></div>
+      <div class="tradeoffs">
+        <div><b>For</b><ul><li>Very easy to read for a customer: looks like any pricing comparison.</li><li>Everything on one screen for 3–4 suppliers.</li></ul></div>
+        <div><b>Against</b><ul><li>Doesn't scale past 4–5 suppliers.</li><li>Sparklines hint at history but you can't compare suppliers' timing or see the market.</li><li>Ranking reasons (score) less visible than in a table.</li></ul></div>
+      </div>
+    </section>
+
+    <section class="prop" id="offers-c">
+      <div class="prop-head"><span class="tag">C</span><h3>Rounds matrix with a compare tray</h3>
+        <p>Suppliers down, tender rounds (or months) across; each cell is an offer with its price. Pick any cells, from any round, into a tray at the bottom and compare them side by side. History and comparison are one view.</p></div>
+      <div class="frame"><div class="app" data-mock="oc">
+        <aside class="side"><div class="brand">Fle<span>X</span> Procure</div><a>Overview</a><a>Documents</a><a class="on">Offers</a><a>Budget</a><a>Invoices</a><a>Renewals</a><a>Suppliers</a></aside>
+        <div class="main">
+          <div class="top"><div class="crumb"><b>Antwerpen brewhouse</b>Brouwerij De Kade</div><span class="spacer"></span><span class="util"><span>Everything</span><span class="on">Electricity</span><span>Works</span></span><span class="av">BD</span></div>
+          <div class="body"><div class="content"><h4>Offers — electricity</h4><div class="matrix" data-matrix></div><div class="tray" data-tray></div><div data-traydiff></div></div></div>
+        </div>
+      </div></div>
+      <p class="hint">Try: click cells to add them to the tray (up to three).</p>
+      <div class="tradeoffs">
+        <div><b>For</b><ul><li>Shows tender rounds clearly: who re-quoted, who dropped out.</li><li>Can compare an old offer with a new one from another supplier.</li></ul></div>
+        <div><b>Against</b><ul><li>Abstract: you have to understand rounds before it helps.</li><li>No ranking on screen, so the “who now?” answer isn't immediate.</li><li>Rounds are rarely clean in practice; months work, but cells get sparse.</li></ul></div>
+      </div>
+    </section>
+
+    <div class="verdict"><b>Recommendation: A (two tabs), with B's columns as the side-by-side view.</b>
+      <p>Compare keeps the ranking table (it scales and shows why), and ticking offers opens them as columns, which is B's strength where it matters. Price history gets the chart with the market forward and a table of changes per supplier. C's “compare an old offer with a new one” is possible from the history table by ticking a version.</p></div>
+  </div>
+</div>
+
+<script>
+// Demo data (FleX Procure demo world): Antwerpen brewhouse, electricity offers.
+const OFFERS = [
+  { s: 'Helios Stroom', c: 's1', at: '2026-11-05', mwh: 99.83, yr: 43567, risk: ['low', 0], svc: 100, score: 99, tol: '±20%', renew: 'no', term: '24 months' },
+  { s: 'Nordwind Power', c: 's2', at: '2026-10-20', mwh: 99.69, yr: 43504, risk: ['high', 63], svc: 50, score: 77, tol: '±5%', renew: 'yes, 24 mo', term: '24 months', takeorpay: true },
+  { s: 'Brabo Energy', c: 's3', at: '2026-11-12', mwh: 104.5, yr: 45604, risk: ['medium', 28], svc: 50, score: 71, tol: '±15%', renew: 'yes, 12 mo', term: '24 months' },
+  { s: 'Voltara Energie', c: 's4', at: '2026-11-20', mwh: 106.6, yr: 46501, risk: ['medium', 22], svc: 79, score: 68, tol: '±10%', renew: 'yes, 12 mo', term: '24 months', v: 2 },
+];
+const HISTORY = [ // every version, oldest first
+  { s: 'Voltara Energie', c: 's4', at: '2026-10-02', mwh: 112.4, note: 'v1' },
+  { s: 'Nordwind Power', c: 's2', at: '2026-10-20', mwh: 99.69 },
+  { s: 'Helios Stroom', c: 's1', at: '2026-11-05', mwh: 99.83 },
+  { s: 'Brabo Energy', c: 's3', at: '2026-11-12', mwh: 104.5 },
+  { s: 'Voltara Energie', c: 's4', at: '2026-11-20', mwh: 106.6, note: 'v2 · −5.8' },
+];
+const FWD = [['2026-10-01', 86.2], ['2026-10-15', 88.0], ['2026-11-01', 90.4], ['2026-11-15', 89.1], ['2026-12-01', 91.3]]; // Cal-27 base, €/MWh
+const ADVICE = [
+  { p: 'high', t: 'Decide on renewal of Voltara Energie before 2026-12-30', w: '27 days to the notice deadline; it renews tacitly otherwise.', i: ['Contract terms'], row: 'Voltara Energie' },
+  { p: 'medium', t: 'Lock a fixed price for most of the volume (≥ 70%)', w: 'Day-ahead prices swung 24% a day over the last 30 days; little flexibility on site.', i: ['Market prices', 'EMS site data'] },
+  { p: 'medium', t: 'Best offer: Helios Stroom', w: '€62 a year above the cheapest, low risk; clean supplier record.', i: ['Offers', 'Supplier record'], row: 'Helios Stroom' },
+  { p: 'low', t: 'Nordwind Power is cheapest, by €62 a year', w: 'Take-or-pay clause and a ±5% band. Ask them to drop take-or-pay and it may become the best offer.', i: ['Offers', 'Contract terms'], row: 'Nordwind Power' },
+];
+const eur = (n) => new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const riskPill = ([l, n]) => `<span class="pill ${l === 'high' ? 'bad' : l === 'medium' ? 'warn' : 'ok'}">${l} ${n}</span>`;
+
+const advList = () => ADVICE.map((a) => `<div class="adv ${a.p}" data-row="${esc(a.row || '')}"><div class="ttl"><span class="pill ${a.p === 'high' ? 'bad' : a.p === 'medium' ? 'warn' : 'ok'}">${a.p}</span>${esc(a.t)}</div><div class="why">${esc(a.w)}</div><div class="intel">${a.i.map((x) => `<span>${esc(x)}</span>`).join('')}</div></div>`).join('');
+const rankTable = (opts = {}) => `<table class="t"><thead><tr>${opts.pick ? '<th></th>' : ''}<th>Supplier</th><th>Offered</th><th class="n">€/MWh</th><th class="n">€/year</th><th>Risk</th><th class="n">Service</th><th class="n">Score</th></tr></thead><tbody>
+  ${OFFERS.map((o) => `<tr data-row="${esc(o.s)}">${opts.pick ? `<td><input type="checkbox" aria-label="Compare ${esc(o.s)}" data-pick="${esc(o.s)}"></td>` : ''}<td>${esc(o.s)}${opts.marks?.[o.s] || ''}${o.v ? ` <span class="pill muted">v${o.v}</span>` : ''}</td><td>${o.at}</td><td class="n">${o.mwh.toFixed(2)}</td><td class="n">${eur(o.yr)}</td><td>${riskPill(o.risk)}</td><td class="n">${o.svc}</td><td class="n"><b>${o.score}</b></td></tr>`).join('')}</tbody></table>`;
+const basicOffers = () => `<h4>Offer comparison</h4>
+  <div class="cards"><div class="best"><b>Best: Helios Stroom</b>€62/yr above the cheapest; risk low; service 100</div><div class="cheap"><b>Cheapest: Nordwind Power</b>Take-or-pay; ±5% band; risk high 63</div><div><b>Spread</b>${eur(2997)} a year between cheapest and dearest</div></div>${rankTable()}`;
+
+// Advice A: pane + two-way highlight
+document.querySelectorAll('[data-mock="a"],[data-mock="b"]').forEach((m) => {
+  m.querySelector('[data-offers-basic]').innerHTML = basicOffers();
+  m.querySelectorAll('[data-advice-list]').forEach((l) => { l.innerHTML = advList(); l.style.display = 'grid'; l.style.gap = '8px'; });
+  const rows = () => m.querySelectorAll('tr[data-row]');
+  m.addEventListener('mouseover', (e) => {
+    const a = e.target.closest('.adv'); const r = e.target.closest('tr[data-row]');
+    const key = a?.dataset.row || r?.dataset.row || '';
+    rows().forEach((x) => x.classList.toggle('hl', !!key && x.dataset.row === key));
+    m.querySelectorAll('.adv').forEach((x) => x.classList.toggle('hl', !!key && x.dataset.row === key));
+  });
+});
+document.querySelector('[data-toggle-pane]').addEventListener('click', (e) => {
+  const body = e.currentTarget.closest('.main').querySelector('.body'); const pane = body.querySelector('[data-pane]');
+  const open = !body.classList.contains('withpane'); body.classList.toggle('withpane', open); pane.hidden = !open;
+  e.currentTarget.classList.toggle('on', open); e.currentTarget.setAttribute('aria-pressed', String(open));
+});
+document.querySelectorAll('[data-toggle-drawer]').forEach((b) => b.addEventListener('click', () => {
+  const m = b.closest('[data-mock="b"]'); const d = m.querySelector('[data-drawer]'); const open = !d.classList.contains('open');
+  d.classList.toggle('open', open); m.querySelector('.top [data-toggle-drawer]').setAttribute('aria-expanded', String(open));
+}));
+
+// Advice C: markers in place
+(() => {
+  const m = document.querySelector('[data-mock="c"]'); const c = m.querySelector('[data-offers-inline]');
+  const mark = (key, cls = '') => `<button class="mark ${cls}" data-mark="${esc(key)}" aria-label="Advice">!</button>`;
+  c.innerHTML = `<h4>Offer comparison</h4>
+    <p class="small" style="margin:-4px 0 0"><b style="color:var(--ink)">Market:</b> day-ahead prices swung 24% a day; lock ≥ 70% fixed. ${mark('Lock a fixed price for most of the volume (≥ 70%)')}</p>
+    <div class="cards"><div class="best"><b>Best: Helios Stroom ${mark('Best offer: Helios Stroom')}</b>€62/yr above the cheapest; risk low; service 100</div><div class="cheap"><b>Cheapest: Nordwind Power ${mark('Nordwind Power is cheapest, by €62 a year')}</b>Take-or-pay; ±5% band; risk high 63</div><div><b>Current contract: Voltara ${mark('Decide on renewal of Voltara Energie before 2026-12-30', 'bad')}</b>Notice by 2026-12-30 · 27 days</div></div>
+    ${rankTable()}`;
+  let pop = null;
+  c.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mark]'); pop?.remove(); pop = null; if (!b) return;
+    const a = ADVICE.find((x) => x.t === b.dataset.mark); if (!a) return;
+    const box = c.getBoundingClientRect(); const r = b.getBoundingClientRect();
+    pop = document.createElement('div'); pop.className = `adv ${a.p} pop`;
+    pop.innerHTML = `<div class="ttl">${esc(a.t)}</div><div class="why">${esc(a.w)}</div><div class="intel">${a.i.map((x) => `<span>${esc(x)}</span>`).join('')}</div>`;
+    pop.style.left = Math.min(r.left - box.left, box.width - 290) + 'px'; pop.style.top = (r.bottom - box.top + 6) + 'px';
+    c.style.position = 'relative'; c.appendChild(pop);
+  });
+})();
+
+// Price history chart (inline SVG, one scale for marks and labels)
+function historyChart() {
+  const W = 760, H = 250, L = 46, R = 16, T = 14, B = 30;
+  const t0 = +new Date('2026-09-28'), t1 = +new Date('2026-12-05');
+  const x = (d) => L + ((+new Date(d) - t0) / (t1 - t0)) * (W - L - R);
+  const lo = 80, hi = 115; const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const grid = [80, 90, 100, 110].map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${v}</text>`).join('');
+  const months = [['2026-10-01', 'Oct'], ['2026-11-01', 'Nov'], ['2026-12-01', 'Dec']].map(([d, l]) => `<text x="${x(d)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--muted)">${l}</text>`).join('');
+  const fwd = `<polyline fill="none" stroke="var(--fwd)" stroke-dasharray="5 4" stroke-width="2" points="${FWD.map(([d, v]) => `${x(d)},${y(v)}`).join(' ')}"/><text x="${x(FWD.at(-1)[0]) - 4}" y="${y(FWD.at(-1)[1]) + 16}" text-anchor="end" font-size="11" fill="var(--muted)">Cal-27 forward (energy only)</text>`;
+  const volt = HISTORY.filter((h) => h.s === 'Voltara Energie');
+  const step = `<polyline fill="none" stroke="var(--s4)" stroke-width="2" points="${volt.map((h) => `${x(h.at)},${y(h.mwh)}`).join(' ')}"/>`;
+  const dots = HISTORY.map((h) => `<circle cx="${x(h.at)}" cy="${y(h.mwh)}" r="5.5" fill="var(--${h.c})" stroke="var(--surface)" stroke-width="2"/><text x="${x(h.at) + 8}" y="${y(h.mwh) - 8}" font-size="11" fill="var(--ink)">${esc(h.s.split(' ')[0])}${h.note ? ' ' + esc(h.note) : ''}</text>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Offers in euro per MWh over time, with the Cal-27 forward">${grid}${months}${fwd}${step}${dots}<text x="${L}" y="${T - 2}" font-size="11" fill="var(--muted)">€/MWh all-in</text></svg>`;
+}
+
+// Offers A: tabs, compare-pick → columns, history
+(() => {
+  const m = document.querySelector('[data-mock="oa"]');
+  const cmp = m.querySelector('[data-opanel="cmp"]'); const hist = m.querySelector('[data-opanel="hist"]');
+  cmp.innerHTML = `<div style="display:grid;gap:10px"><p class="small" style="margin:0">Latest offer per supplier, priced on 436 MWh/yr measured. Best offer works out at 99.83 €/MWh all-in; Cal-27 forward 91.30 (energy only). Tick 2–3 to compare side by side.</p>${rankTable({ pick: true })}<div data-sbs></div></div>`;
+  const sbs = cmp.querySelector('[data-sbs]');
+  const draw = () => {
+    const picked = [...cmp.querySelectorAll('[data-pick]:checked')].map((i) => OFFERS.find((o) => o.s === i.dataset.pick)).slice(0, 3);
+    cmp.querySelectorAll('tr[data-row]').forEach((r) => r.classList.toggle('sel', picked.some((p) => p.s === r.dataset.row)));
+    if (picked.length < 2) { sbs.innerHTML = picked.length ? '<p class="small">Tick one more to compare.</p>' : ''; return; }
+    const keys = [['€/year', (o) => eur(o.yr), (o) => o.yr, 'low'], ['€/MWh all-in', (o) => o.mwh.toFixed(2), (o) => o.mwh, 'low'], ['Risk', (o) => riskPill(o.risk), (o) => o.risk[1], 'low'], ['Volume band', (o) => o.tol, (o) => -parseInt(o.tol.slice(1)), 'low'], ['Tacit renewal', (o) => o.renew], ['Take-or-pay', (o) => (o.takeorpay ? 'yes' : 'no'), (o) => (o.takeorpay ? 1 : 0), 'low'], ['Service', (o) => o.svc, (o) => -o.svc, 'low']];
+    sbs.innerHTML = `<div class="diff" style="grid-template-columns:140px repeat(${picked.length},1fr)"><div class="hd k">Side by side</div>${picked.map((o) => `<div class="hd">${esc(o.s)}</div>`).join('')}
+      ${keys.map(([k, f, val]) => { const vs = val ? picked.map(val) : null; const min = vs && Math.min(...vs), max = vs && Math.max(...vs);
+        return `<div class="k">${k}</div>${picked.map((o, i) => `<div class="${vs && min !== max ? (vs[i] === min ? 'better' : vs[i] === max ? 'worse' : '') : ''}">${f(o)}</div>`).join('')}`; }).join('')}</div>
+      <p class="small">Green: better of these; red: worse. Only rows where they differ are coloured.</p>`;
+  };
+  cmp.addEventListener('change', draw);
+  hist.innerHTML = `<div style="display:grid;gap:10px"><div class="chart">${historyChart()}<div class="legend">${[...new Map(HISTORY.map((h) => [h.s, h.c]))].map(([s, c]) => `<span><i style="background:var(--${c})"></i>${esc(s)}</span>`).join('')}<span><i style="background:var(--fwd)"></i>Cal-27 forward</span></div></div>
+    <table class="t"><thead><tr><th>Supplier</th><th>Versions</th><th class="n">First</th><th class="n">Latest</th><th class="n">Change</th><th class="n">vs forward</th></tr></thead><tbody>
+    <tr><td>Voltara Energie</td><td>2 (re-issued 20 Nov)</td><td class="n">112.40</td><td class="n">106.60</td><td class="n" style="color:var(--teal-strong);font-weight:700">−5.80</td><td class="n">+15.30</td></tr>
+    <tr><td>Nordwind Power</td><td>1</td><td class="n">99.69</td><td class="n">99.69</td><td class="n">—</td><td class="n">+8.39</td></tr>
+    <tr><td>Helios Stroom</td><td>1</td><td class="n">99.83</td><td class="n">99.83</td><td class="n">—</td><td class="n">+8.53</td></tr>
+    <tr><td>Brabo Energy</td><td>1</td><td class="n">104.50</td><td class="n">104.50</td><td class="n">—</td><td class="n">+13.20</td></tr></tbody></table>
+    <p class="small" style="margin:0">Re-quotes move as steps. The forward line shows the market moved +5 €/MWh over the same period, so Voltara's −5.80 is a real concession, not the market.</p></div>`;
+  m.querySelectorAll('[data-otab]').forEach((b) => b.addEventListener('click', () => {
+    m.querySelectorAll('[data-otab]').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on)); });
+    cmp.hidden = b.dataset.otab !== 'cmp'; hist.hidden = b.dataset.otab !== 'hist';
+  }));
+})();
+
+// Offers B: vendor columns with sparklines
+(() => {
+  const el = document.querySelector('[data-vcols]');
+  const trail = { 'Voltara Energie': [112.4, 106.6], 'Nordwind Power': [101.2, 99.69], 'Helios Stroom': [99.83], 'Brabo Energy': [107.0, 104.5] };
+  const spark = (vals, c) => { const lo = 95, hi = 115; const pts = vals.map((v, i) => `${vals.length === 1 ? 50 : (i / (vals.length - 1)) * 100},${28 - ((v - lo) / (hi - lo)) * 26}`).join(' ');
+    return `<svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="var(--${c})" stroke-width="2.5" points="${pts}"/>${vals.map((v, i) => `<circle cx="${vals.length === 1 ? 50 : (i / (vals.length - 1)) * 100}" cy="${28 - ((v - lo) / (hi - lo)) * 26}" r="2.6" fill="var(--${c})"/>`).join('')}</svg>`; };
+  el.innerHTML = OFFERS.map((o, i) => `<div class="vcol ${i === 0 ? 'best' : ''}">${i === 0 ? '<span class="pill ok" style="justify-self:start">Best overall</span>' : '<span class="pill muted" style="justify-self:start">#' + (i + 1) + '</span>'}<h6>${esc(o.s)}</h6>
+    <div class="big">${eur(o.yr)}<span class="small"> /yr</span></div>${spark(trail[o.s], o.c)}
+    <div class="row"><span>€/MWh</span><span>${o.mwh.toFixed(2)}</span></div><div class="row"><span>Risk</span><span>${riskPill(o.risk)}</span></div>
+    <div class="row"><span>Band</span><span>${o.tol}</span></div><div class="row"><span>Renewal</span><span>${o.renew}</span></div><div class="row"><span>Service</span><span>${o.svc}</span></div></div>`).join('');
+})();
+
+// Offers C: rounds matrix + tray
+(() => {
+  const el = document.querySelector('[data-matrix]'); const tray = document.querySelector('[data-tray]'); const diff = document.querySelector('[data-traydiff]');
+  const rounds = ['Sep', 'Oct', 'Nov', 'Dec', 'Jan'];
+  const cells = { 'Voltara Energie': { Oct: 112.4, Nov: 106.6 }, 'Nordwind Power': { Oct: 99.69 }, 'Helios Stroom': { Nov: 99.83 }, 'Brabo Energy': { Nov: 104.5 } };
+  const shade = (v) => `color-mix(in srgb, var(--bad-soft) ${Math.round(((v - 99) / 14) * 100)}%, var(--teal-soft))`;
+  el.innerHTML = `<div class="h">Supplier</div>${rounds.map((r) => `<div class="h">${r}</div>`).join('')}
+    ${Object.entries(cells).map(([s, c]) => `<div class="s">${esc(s)}</div>${rounds.map((r) => (c[r] ? `<button class="c" style="background:${shade(c[r])}" data-cell="${esc(s)}|${r}|${c[r]}">${c[r].toFixed(2)}</button>` : '<div class="c"></div>')).join('')}`).join('')}`;
+  let picked = [];
+  const drawTray = () => {
+    tray.innerHTML = picked.length ? `<b>Compare tray</b>${picked.map((p) => `<span class="chip">${esc(p[0].split(' ')[0])} · ${p[1]} · ${p[2]}</span>`).join('')}<span class="small" style="color:var(--navy-ink);opacity:.75">${picked.length < 2 ? 'Pick one more' : ''}</span>` : '<span>Click offers in the matrix to compare them, from any month.</span>';
+    diff.innerHTML = picked.length >= 2 ? `<div class="diff" style="grid-template-columns:140px repeat(${picked.length},1fr)"><div class="hd k">€/MWh all-in</div>${picked.map((p) => `<div class="hd">${esc(p[0])} (${p[1]})</div>`).join('')}<div class="k">Price</div>${picked.map((p) => `<div>${p[2]}</div>`).join('')}<div class="k">vs forward then</div>${picked.map((p) => `<div>+${(p[2] - (p[1] === 'Oct' ? 88 : 90.4)).toFixed(1)}</div>`).join('')}</div>` : '';
+    el.querySelectorAll('[data-cell]').forEach((b) => b.classList.toggle('picked', picked.some((p) => p.join('|') === b.dataset.cell)));
+  };
+  el.addEventListener('click', (e) => { const b = e.target.closest('[data-cell]'); if (!b) return; const v = b.dataset.cell.split('|');
+    const i = picked.findIndex((p) => p.join('|') === b.dataset.cell); if (i >= 0) picked.splice(i, 1); else if (picked.length < 3) picked.push(v); drawTray(); });
+  drawTray();
+})();
+
+// ── Round 2: Vendors · Price evolution · Price vs risk ──
+// Demo data. Latest offers are the demo's; earlier points are illustrative history.
+const AREAS = {
+  el: { label: 'electricity', unit: '€/MWh', unitNote: 'all-in, €/MWh', lo: 80, hi: 116,
+    market: { label: 'Cal-27 forward (energy only)', pts: [['2026-06-01', 82.5], ['2026-07-01', 84.0], ['2026-08-01', 85.1], ['2026-09-01', 86.2], ['2026-10-01', 88.0], ['2026-11-01', 90.4], ['2026-12-01', 91.3]] },
+    vendors: [
+      { s: 'Helios Stroom', c: 's1', pts: [['2026-08-10', 95.2, 'Roeselare'], ['2026-11-05', 99.83, 'this site']], risk: 0, svc: 100, band: 20, term: 24, renew: 0, yr: 43567 },
+      { s: 'Nordwind Power', c: 's2', pts: [['2026-07-14', 97.1, 'Genk'], ['2026-10-20', 99.69, 'this site']], risk: 63, svc: 50, band: 5, term: 24, renew: 24, yr: 43504 },
+      { s: 'Brabo Energy', c: 's3', pts: [['2026-09-08', 101.0, 'Genk'], ['2026-11-12', 104.5, 'this site']], risk: 28, svc: 50, band: 15, term: 24, renew: 12, yr: 45604 },
+      { s: 'Voltara Energie', c: 's4', pts: [['2026-06-18', 104.8, 'Genk'], ['2026-10-02', 112.4, 'this site, v1'], ['2026-11-20', 106.6, 'this site, v2']], risk: 22, svc: 79, band: 10, term: 24, renew: 12, yr: 46501 },
+    ],
+    metrics: { price: ['€/MWh all-in', (v) => v.pts.at(-1)[1], 'low'], yr: ['€ per year', (v) => v.yr, 'low'], risk: ['Risk score', (v) => v.risk, 'low'], svc: ['Supplier service', (v) => v.svc, 'high'], band: ['Volume band ±%', (v) => v.band, 'high'], renew: ['Tacit renewal (months)', (v) => v.renew, 'low'] },
+    advice: [['high', 'Decide on renewal of Voltara before 30 Dec', 'Contract terms'], ['medium', 'Helios: best overall; followed the market up, no more', 'Offers · Market'], ['low', 'Nordwind is cheapest but the riskiest; ask to drop take-or-pay', 'Offers · Contract terms']] },
+  pv: { label: 'solar (works)', unit: '€/kWp', unitNote: '€/kWp installed', lo: 600, hi: 880,
+    market: { label: 'Median PV quote, all customers', pts: [['2026-06-01', 780], ['2026-08-01', 762], ['2026-10-01', 748], ['2026-12-01', 735]] },
+    vendors: [
+      { s: 'Zonnewerk Installaties', c: 's1', pts: [['2026-07-09', 830, 'Roeselare'], ['2026-11-18', 804, 'this site']], risk: 9, svc: 85, warranty: 120, adv: 30, total: 96500 },
+      { s: 'SolarBouw', c: 's2', pts: [['2026-09-15', 700, 'Genk'], ['2026-11-24', 671, 'this site']], risk: 27, svc: 50, warranty: 24, adv: 60, total: 80500 },
+      { s: 'Ecosol', c: 's3', pts: [['2026-06-20', 790, 'Genk'], ['2026-10-06', 765, 'Roeselare']], risk: 12, svc: 70, warranty: 60, adv: 20, total: 91800 },
+    ],
+    metrics: { price: ['€/kWp', (v) => v.pts.at(-1)[1], 'low'], total: ['Total excl. VAT', (v) => v.total, 'low'], risk: ['Risk score', (v) => v.risk, 'low'], warranty: ['Warranty (months)', (v) => v.warranty, 'high'], adv: ['Paid at order %', (v) => v.adv, 'low'], svc: ['Supplier service', (v) => v.svc, 'high'] },
+    advice: [['medium', 'Zonnewerk: 10-year warranty and a firm start date', 'Offers · Contract terms'], ['low', 'SolarBouw is €16,000 cheaper but wants 60% up front', 'Offers · Contract terms']] },
+  chp: { label: 'CHP (WKK)', unit: '€/kWe', unitNote: '€/kWe delivered', lo: 780, hi: 1200,
+    market: { label: 'Median CHP quote, all customers', pts: [['2026-06-01', 990], ['2026-08-01', 1010], ['2026-10-01', 1030], ['2026-12-01', 1043]] },
+    vendors: [
+      { s: 'Kraftwerk Systems', c: 's1', pts: [['2026-08-12', 1015, 'Genk'], ['2026-11-26', 1043, 'this site']], risk: 9, svc: 80, warranty: 24, adv: 40, total: 208500 },
+      { s: 'Enerflex Belgium', c: 's3', pts: [['2026-09-22', 1120, 'Roeselare'], ['2026-12-01', 1155, 'this site']], risk: 3, svc: 90, warranty: 60, adv: 20, total: 231000 },
+      { s: 'ThermoGen', c: 's2', pts: [['2026-11-29', 838, 'this site']], risk: 51, svc: 50, warranty: 12, adv: 50, total: 167500 },
+    ],
+    metrics: { price: ['€/kWe', (v) => v.pts.at(-1)[1], 'low'], total: ['Total excl. VAT', (v) => v.total, 'low'], risk: ['Risk score', (v) => v.risk, 'low'], warranty: ['Warranty (months)', (v) => v.warranty, 'high'], adv: ['Paid at order %', (v) => v.adv, 'low'], svc: ['Supplier service', (v) => v.svc, 'high'] },
+    advice: [['high', 'Kraftwerk is €8,500 over the €200,000 budget', 'Budget'], ['medium', 'Go with Kraftwerk after negotiating the 40% advance', 'Offers · Contract terms'], ['low', 'ThermoGen is €41,000 cheaper, but riskier', 'Offers · Contract terms']] },
+};
+const T0 = +new Date('2026-05-20'), T1 = +new Date('2026-12-10');
+const mktAt = (A, d) => { const t = +new Date(d); const p = A.market.pts; let v = p[0][1]; for (const [pd, pv] of p) if (+new Date(pd) <= t) v = pv; return v; };
+const fmt = (A, v) => (A.unit === '€/MWh' ? v.toFixed(2) : Math.round(v).toLocaleString('nl-BE'));
+
+function lineChart(A, vendors, { W = 760, H = 260, labels = true, compact = false } = {}) {
+  const L = compact ? 30 : 50, R = compact ? 6 : 16, Tp = compact ? 8 : 16, B = compact ? 18 : 30;
+  const x = (d) => L + ((+new Date(d) - T0) / (T1 - T0)) * (W - L - R);
+  const y = (v) => Tp + (1 - (v - A.lo) / (A.hi - A.lo)) * (H - Tp - B);
+  const step = (A.hi - A.lo) / 4; const ticks = [0, 1, 2, 3, 4].map((i) => A.lo + i * step);
+  const fs = compact ? 9 : 11;
+  const grid = ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 4}" y="${y(v) + 3}" text-anchor="end" font-size="${fs}" fill="var(--muted)">${Math.round(v)}</text>`).join('');
+  const months = [['2026-06-01', 'Jun'], ['2026-08-01', 'Aug'], ['2026-10-01', 'Oct'], ['2026-12-01', 'Dec']].map(([d, l]) => `<text x="${x(d)}" y="${H - (compact ? 4 : 8)}" text-anchor="middle" font-size="${fs}" fill="var(--muted)">${l}</text>`).join('');
+  const mk = A.market.pts; const mPts = mk.map(([d, v]) => `${x(d)},${y(v)}`).join(' ');
+  const market = `<polyline fill="none" stroke="var(--fwd)" stroke-dasharray="5 4" stroke-width="${compact ? 1.5 : 2}" points="${mPts}"/>`;
+  const vlines = vendors.map((v) => `<polyline fill="none" stroke="var(--${v.c})" stroke-width="${compact ? 2 : 2.2}" points="${v.pts.map(([d, p]) => `${x(d)},${y(p)}`).join(' ')}"/>${v.pts.map(([d, p, n]) => `<circle cx="${x(d)}" cy="${y(p)}" r="${compact ? 3.5 : 5}" fill="var(--${v.c})" stroke="var(--surface)" stroke-width="1.5"><title>${esc(v.s)} · ${d} · ${fmt(A, p)} ${A.unit} · ${esc(n)}</title></circle>`).join('')}`).join('');
+  const lab = labels ? vendors.map((v) => { const [d, p] = v.pts.at(-1); return `<text x="${x(d) + 7}" y="${y(p) + 4}" font-size="11" fill="var(--${v.c})" font-weight="700">${esc(v.s.split(' ')[0])}</text>`; }).join('') + `<text x="${x(mk.at(-1)[0]) - 6}" y="${y(mk.at(-1)[1]) + 15}" text-anchor="end" font-size="11" fill="var(--muted)">${esc(A.market.label)}</text>` : '';
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(A.unitNote)} over time">${grid}${months}${market}${vlines}${lab}</svg>`;
+}
+
+function vendorsView(A) {
+  const ranked = [...A.vendors].sort((a, b) => (0.6 * a.pts.at(-1)[1] / A.hi + 0.4 * a.risk / 100) - (0.6 * b.pts.at(-1)[1] / A.hi + 0.4 * b.risk / 100));
+  const extra = A.unit === '€/MWh' ? (v) => [['Volume band', `±${v.band}%`], ['Tacit renewal', v.renew ? `${v.renew} mo` : 'no']] : (v) => [['Warranty', `${v.warranty} mo`], ['At order', `${v.adv}%`]];
+  return `<div style="display:grid;gap:10px"><p class="small" style="margin:0">One column per supplier, best first. Charts share one scale (${esc(A.unitNote)}); the dashed line is the market. Earlier points are offers to other sites of this customer or others.</p>
+    <div class="cols" style="grid-template-columns:repeat(${ranked.length},minmax(150px,1fr));overflow-x:auto">${ranked.map((v, i) => { const first = v.pts[0][1], last = v.pts.at(-1)[1]; const d = last - first; const vsM = last - mktAt(A, v.pts.at(-1)[0]);
+      return `<div class="vcol ${i === 0 ? 'best' : ''}">${i === 0 ? '<span class="pill ok" style="justify-self:start">Best overall</span>' : `<span class="pill muted" style="justify-self:start">#${i + 1}</span>`}<h6>${esc(v.s)}</h6>
+        <div class="big">${fmt(A, last)}<span class="small"> ${A.unit}</span></div>
+        ${lineChart(A, [v], { W: 220, H: 110, labels: false, compact: true })}
+        <div class="row"><span>Since first offer</span><span style="color:${v.pts.length < 2 ? 'var(--muted)' : d < 0 ? 'var(--teal-strong)' : 'var(--bad)'};font-weight:700">${v.pts.length < 2 ? 'first offer' : (d > 0 ? '+' : '') + fmt(A, d)}</span></div>
+        <div class="row"><span>vs market then</span><span>${(vsM > 0 ? '+' : '') + fmt(A, vsM)}</span></div>
+        <div class="row"><span>Risk</span><span>${riskPill([v.risk >= 45 ? 'high' : v.risk >= 20 ? 'medium' : 'low', v.risk])}</span></div>
+        ${extra(v).map(([k, val]) => `<div class="row"><span>${k}</span><span>${val}</span></div>`).join('')}
+        <div class="row"><span>Service</span><span>${v.svc}</span></div></div>`; }).join('')}</div>
+    <details><summary class="small" style="cursor:pointer">All details (the ranking table)</summary><p class="small">The current ranking table, with score, cost lines and superseded versions.</p></details></div>`;
+}
+
+function evoView(A) {
+  const rows = A.vendors.map((v) => { const ds = v.pts.map(([d, p]) => p - mktAt(A, d)); return { v, avg: ds.reduce((s, x) => s + x, 0) / ds.length, trend: v.pts.length > 1 ? (v.pts.at(-1)[1] - v.pts[0][1]) - (mktAt(A, v.pts.at(-1)[0]) - mktAt(A, v.pts[0][0])) : null }; });
+  return `<div style="display:grid;gap:10px"><p class="small" style="margin:0">All offers for ${esc(A.label)}, all customers, Jun–Dec 2026 (${esc(A.unitNote)}). Dashed line: ${esc(A.market.label)}.</p>
+    <div class="chart">${lineChart(A, A.vendors)}<div class="legend">${A.vendors.map((v) => `<span><i style="background:var(--${v.c})"></i>${esc(v.s)}</span>`).join('')}<span><i style="background:var(--fwd)"></i>${esc(A.market.label)}</span></div></div>
+    <table class="t"><thead><tr><th>Vendor</th><th class="n">Offers</th><th class="n">Avg. above market</th><th class="n">Moved vs market</th><th>Reads as</th></tr></thead><tbody>
+    ${rows.map(({ v, avg, trend }) => `<tr><td>${esc(v.s)}</td><td class="n">${v.pts.length}</td><td class="n">${(avg > 0 ? '+' : '') + fmt(A, avg)}</td><td class="n">${trend == null ? '—' : (trend > 0 ? '+' : '') + fmt(A, trend)}</td>
+      <td>${trend == null ? 'one offer so far' : trend < -0.02 * A.hi ? '<span class="pill ok">getting sharper</span>' : trend > 0.02 * A.hi ? '<span class="pill bad">rising faster than the market</span>' : '<span class="pill muted">follows the market</span>'}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function matrixView(A, xKey, yKey) {
+  const M = A.metrics; const keys = Object.keys(M);
+  const pts = A.vendors.map((v) => ({ v, x: M[xKey][1](v), y: M[yKey][1](v) }));
+  const better = (k, a, b) => (M[k][2] === 'low' ? a <= b : a >= b);
+  const strict = (k, a, b) => (M[k][2] === 'low' ? a < b : a > b);
+  for (const p of pts) p.dom = pts.some((q) => q !== p && better(xKey, q.x, p.x) && better(yKey, q.y, p.y) && (strict(xKey, q.x, p.x) || strict(yKey, q.y, p.y)));
+  const W = 640, H = 330, L = 64, R = 24, Tp = 20, B = 46;
+  const span = (vals) => { let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo || Math.abs(hi) || 1) * 0.18; return [lo - pad, hi + pad]; };
+  const [x0, x1] = span(pts.map((p) => p.x)); const [y0, y1] = span(pts.map((p) => p.y));
+  const sx = (v) => L + ((v - x0) / (x1 - x0)) * (W - L - R); const sy = (v) => Tp + (1 - (v - y0) / (y1 - y0)) * (H - Tp - B);
+  const xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+  // best quadrant: low → left/bottom, high → right/top
+  const qx = M[xKey][2] === 'low' ? L : sx(xm); const qy = M[yKey][2] === 'low' ? sy(ym) : Tp;
+  const tick = (v) => (Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('nl-BE') : Math.abs(v) >= 10 ? Math.round(v) : v.toFixed(1));
+  const xt = [0, 1, 2, 3].map((i) => x0 + ((i + 0.5) / 4) * (x1 - x0)); const yt = [0, 1, 2, 3].map((i) => y0 + ((i + 0.5) / 4) * (y1 - y0));
+  const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(M[xKey][0])} against ${esc(M[yKey][0])}">
+    <rect x="${qx}" y="${qy}" width="${(W - L - R) / 2}" height="${(H - Tp - B) / 2}" fill="var(--teal-soft)"/>
+    <text x="${qx + 8}" y="${qy + 16}" font-size="11" fill="var(--teal-strong)" font-weight="700">better on both</text>
+    ${xt.map((v) => `<line x1="${sx(v)}" x2="${sx(v)}" y1="${Tp}" y2="${H - B}" stroke="var(--line)"/><text x="${sx(v)}" y="${H - B + 16}" text-anchor="middle" font-size="11" fill="var(--muted)">${tick(v)}</text>`).join('')}
+    ${yt.map((v) => `<line x1="${L}" x2="${W - R}" y1="${sy(v)}" y2="${sy(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${sy(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${tick(v)}</text>`).join('')}
+    <text x="${(L + W - R) / 2}" y="${H - 8}" text-anchor="middle" font-size="12" fill="var(--ink)">${esc(M[xKey][0])} → ${M[xKey][2] === 'low' ? 'lower is better' : 'higher is better'}</text>
+    <text x="14" y="${(Tp + H - B) / 2}" text-anchor="middle" font-size="12" fill="var(--ink)" transform="rotate(-90 14 ${(Tp + H - B) / 2})">${esc(M[yKey][0])} (${M[yKey][2] === 'low' ? 'lower is better' : 'higher is better'})</text>
+    ${pts.map((p) => `<g opacity="${p.dom ? 0.35 : 1}"><circle cx="${sx(p.x)}" cy="${sy(p.y)}" r="9" fill="var(--${p.v.c})" stroke="var(--surface)" stroke-width="2"><title>${esc(p.v.s)}: ${tick(p.x)} · ${tick(p.y)}</title></circle><text x="${sx(p.x) > W - 190 ? sx(p.x) - 13 : sx(p.x) + 13}" text-anchor="${sx(p.x) > W - 190 ? 'end' : 'start'}" y="${sy(p.y) + 4}" font-size="12" font-weight="700" fill="var(--ink)">${esc(p.v.s.split(' ')[0])}${p.dom ? ' (dominated)' : ''}</text></g>`).join('')}
+  </svg>`;
+  const opt = (sel) => keys.map((k) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(M[k][0])}</option>`).join('');
+  return `<div style="display:grid;gap:10px"><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;font-size:12.5px">
+      <label style="display:grid;gap:2px">Across (x)<select data-mx>${opt(xKey)}</select></label><label style="display:grid;gap:2px">Up (y)<select data-my>${opt(yKey)}</select></label>
+      <span class="small">Greyed out: another offer is at least as good on both and better on one.</span></div>
+    <div class="chart">${svg}</div></div>`;
+}
+
+(() => {
+  const m = document.querySelector('[data-mock="r2"]'); if (!m) return;
+  let area = 'el', tab = 'vendors', mx = 'price', my = 'risk';
+  const panel = (k) => m.querySelector(`[data-r2panel="${k}"]`);
+  const draw = () => {
+    const A = AREAS[area];
+    if (!A.metrics[mx]) mx = 'price'; if (!A.metrics[my]) my = 'risk';
+    m.querySelector('[data-r2title]').textContent = `${area === 'el' ? 'Offers' : 'Quotes'} — ${A.label}`;
+    panel('vendors').innerHTML = vendorsView(A); panel('evo').innerHTML = evoView(A); panel('matrix').innerHTML = matrixView(A, mx, my);
+    ['vendors', 'evo', 'matrix'].forEach((k) => { panel(k).hidden = k !== tab; });
+    m.querySelector('[data-r2advice]').innerHTML = A.advice.map(([p, t, i]) => `<div class="adv ${p}"><div class="ttl"><span class="pill ${p === 'high' ? 'bad' : p === 'medium' ? 'warn' : 'ok'}">${p}</span>${esc(t)}</div><div class="intel">${i.split(' · ').map((x) => `<span>${esc(x)}</span>`).join('')}</div></div>`).join('');
+    m.querySelector('.btn .n').textContent = A.advice.filter((a) => a[0] === 'high').length || A.advice.length;
+  };
+  m.querySelectorAll('[data-r2tab]').forEach((b) => b.addEventListener('click', () => {
+    tab = b.dataset.r2tab; m.querySelectorAll('[data-r2tab]').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on)); }); draw();
+  }));
+  m.querySelectorAll('[data-area]').forEach((s) => { s.style.cursor = 'pointer'; s.addEventListener('click', () => {
+    area = s.dataset.area; m.querySelectorAll('[data-area]').forEach((x) => x.classList.toggle('on', x === s)); draw(); }); });
+  m.addEventListener('change', (e) => { if (e.target.matches('[data-mx]')) mx = e.target.value; if (e.target.matches('[data-my]')) my = e.target.value; draw(); });
+  draw();
+})();
+</script>

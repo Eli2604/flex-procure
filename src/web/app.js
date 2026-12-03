@@ -24,6 +24,7 @@ import { deadlineSettings, saveDeadlineSettings } from '../services/settings.js'
 import { syncContractObligations, syncAllObligations } from '../services/deadlines.js';
 import * as quotes from '../services/quotes.js';
 import { adviceFor } from '../services/advice.js';
+import { offersOverview } from '../services/offersView.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -155,6 +156,15 @@ export function createApp() {
   r.get('/api/advice/:topic', wrap(async (req, res) => {
     const items = await adviceFor(req.params.topic, { ...scopeOf(req), id: int(q(req, 'id')), year: int(q(req, 'year')) || null });
     return items ? res.json(items) : res.status(404).end();
+  }));
+
+  // Offers page: Vendors · Price evolution · Price vs risk (supply offers and works/equipment quotes)
+  r.get('/api/offers/overview', wrap(async (req, res) => {
+    const siteId = int(q(req, 'site'));
+    if (!siteId) return res.status(400).json({ error: 'choose a site' });
+    const w = ['wPrice', 'wRisk', 'wService'].map((k) => Number(q(req, k)));
+    const weights = w[0] > 0 ? { price: w[0], risk: w[1] > 0 ? w[1] : 0, service: w[2] > 0 ? w[2] : 0 } : undefined;
+    res.json(await offersOverview({ siteId, utility: q(req, 'utility') || 'electricity', weights }));
   }));
 
   // ── works & equipment quotes, investment budget ──

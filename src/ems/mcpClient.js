@@ -8,7 +8,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { config } from '../config.js';
-import { periodEnergy, monthlyRows, marketSnapshot, siteProfile } from './aggregate.js';
+import { periodEnergy, monthlyRows, marketSnapshot, siteProfile, forwardSeries } from './aggregate.js';
 
 /** The tools this service relies on; checked at boot and on each site sync. */
 export const REQUIRED_TOOLS = ['list_sites', 'get_site', 'get_site_period_costs', 'query_spot_prices', 'query_forward_prices',
@@ -95,6 +95,14 @@ export const mcpEms = {
       { productName: p.product, tradeDate: p.latest.tradeDate, settlement: p.latest.priceEurMwh },
     ]);
     return { utility, ...marketSnapshot(spot.map((s) => ({ price: s.price_eur_mwh, datetime: s.datetime })), forwards), from: start.toISOString(), to: end.toISOString() };
+  },
+  async forwardSeries() {
+    const fwd = await soft('query_forward_prices', { days: 214 });
+    if (!fwd?.length) return null;
+    return forwardSeries(fwd.flatMap((p) => [
+      { productName: p.product, tradeDate: p.first.tradeDate, settlement: p.first.priceEurMwh },
+      { productName: p.product, tradeDate: p.latest.tradeDate, settlement: p.latest.priceEurMwh },
+    ]));
   },
   async profile(siteId) {
     const since = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 7);

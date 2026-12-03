@@ -40,11 +40,16 @@ utilities into a small filter in the page header.
 
 ## Later changes (3 December 2026)
 
-- **Advice moved onto each page.** There is no separate Advice page any more. Offers, a
-  single offer or contract, Budget, Invoices, Renewals and Suppliers each open with an
-  "Advice" panel about that page. Each item names what it is based on: market prices, EMS
-  site data, the supplier's record, contract terms, offers and quotes, budget or invoice
-  checks. Old links to the Advice page open Offers.
+- **Advice moved onto each page, in a help pane on the right** (decision 1 in
+  [advice-offers-proposals.html](advice-offers-proposals.html)). There is no separate Advice page
+  any more. Offers, a single offer or contract, Budget, Invoices, Renewals and Suppliers each get
+  an "Advice" pane beside the content; below 1200 px it is a drawer opened from the header.
+  Hovering an item highlights the supplier or row it is about. Each item names what it is
+  based on: market prices, EMS site data, the supplier's record, contract terms, offers and
+  quotes, budget or invoice checks. Old links to the Advice page open Offers.
+- **Offers in three views** (decision 2, round 2): Vendors (latest offer per supplier with its
+  price history), Price evolution (every offer in the area, all customers, against the market)
+  and Price vs risk (any two measures). The same views serve works and equipment quotes.
 - **Works and equipment.** With Works or an equipment kind (solar, CHP, batteries, heat
   pumps, EV charging) in the header filter:
   - Offers becomes a **quote comparison**: price per kW or kWh, against the budget, and the

@@ -118,26 +118,39 @@ const OVERLAY = `(() => {
   await cap('Utilities, works and equipment', 'The filter only shows what this site actually buys.');
   await point('#utilFilter a:has-text("CHP")', false); await wait(1300);
 
-  // 4. The document that was just dropped
+  // 4. The document that was just dropped, and the other CHP quotes
   await point('#nav a[data-page="documents"]'); await wait(400);
   await point('.chips a.chip:has-text("Equipment quote")'); await wait(500);
   await point('a:has-text("Kraftwerk Systems")'); await wait(400);
   await cap('Read line by line', 'Items, kW, delivery, installation, warranty: ready to compare.');
-  await page.locator('h2:has-text("Equipment quote")').scrollIntoViewIfNeeded(); await wait(2600);
-
-  // 5. Offer comparison
-  await point('#nav a[data-page="offers"]');
-  await cap('Offers priced on measured volume', 'Scored on price, contract risk and supplier service.');
+  await page.locator('h2:has-text("Equipment quote")').scrollIntoViewIfNeeded(); await wait(2200);
+  await point('a:has-text("Compare with the other")');
+  await cap('Every vendor side by side', 'Price per kW, the budget, and the risk in the terms — with its price history.');
   await wait(2600);
+  await cap('Advice beside every page', 'What to do next, and what it is based on: market, contract, supplier record.');
+  await point('#help .adv', false); await wait(2400);
+
+  // 5. Electricity offers: vendors, the market over time, price against risk
+  await point('#utilFilter a:has-text("Electricity")'); await wait(300);
+  await point('#nav a[data-page="offers"]');
+  await cap('Offers, vendor by vendor', 'Latest offer each, priced on this site’s measured volume, with every earlier offer.');
+  await wait(2600);
+  await point('.segtabs a:has-text("Price evolution")');
+  await cap('How each vendor moved with the market', 'All customers, against the Cal-27 forward.');
+  await wait(2600);
+  await point('.segtabs a:has-text("Price vs risk")');
+  await cap('Price against risk', 'Any two measures; the better corner is shaded, beaten offers greyed.');
+  await wait(2600);
+  await point('.segtabs a:has-text("Vendors")'); await wait(500);
 
   // 6. Clause review of the cheapest-looking offer
-  await point('a[href^="#/contract"]:has-text("Nordwind Power")'); await wait(400);
+  await point('.vcol h3 a:has-text("Nordwind Power")'); await wait(400);
   await cap('Cheapest isn’t safest', 'Every clause scored from the customer’s side.');
   await page.locator('h2:has-text("Clause review")').scrollIntoViewIfNeeded(); await wait(2600);
 
   // 7. Accept the best offer → the EMS gets the contract
   await page.goBack(); await wait(600); await scrollTo(0);
-  await point('a[href^="#/contract"]:has-text("Helios Stroom")'); await wait(400);
+  await point('.vcol h3 a:has-text("Helios Stroom")'); await wait(400);
   await cap('Accept, and the EMS knows', 'The contract goes to the EMS over MCP, and it optimises with it.');
   await point('#emsAct'); await wait(2400);
 

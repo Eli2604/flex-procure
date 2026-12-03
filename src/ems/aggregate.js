@@ -33,6 +33,19 @@ export function monthlyRows(rows) {
 }
 
 /** Spot prices + forward settlements → market snapshot. */
+/** The front calendar-year baseload forward as a series: [{ date, value }], from raw rows. */
+export function forwardSeries(rows) {
+  const by = {};
+  for (const r of rows) if (/CAL-\d{2}/i.test(r.productName) && /BL|BASE/i.test(r.productName)) (by[r.productName] ??= []).push(r);
+  const product = Object.keys(by).sort((a, b) => (a.match(/CAL-(\d{2})/i)[1]).localeCompare(b.match(/CAL-(\d{2})/i)[1]))[0];
+  if (!product) return null;
+  const pts = by[product].map((r) => ({ date: String(r.tradeDate).slice(0, 10), value: Number(r.settlement ?? r.last) })).filter((p) => Number.isFinite(p.value)).sort((a, b) => a.date.localeCompare(b.date));
+  // One point per week (the last trade of that week), enough for a 7-month line.
+  const byWeek = new Map();
+  for (const p of pts) byWeek.set(Math.floor(Date.parse(p.date) / 6048e5), p);
+  return { product: `Cal-${product.match(/CAL-(\d{2})/i)[1]}`, points: [...byWeek.values()] };
+}
+
 export function marketSnapshot(spot, forwards) {
   const prices = spot.map((s) => Number(s.price)).filter(Number.isFinite);
   const avg = prices.length ? prices.reduce((x, y) => x + y, 0) / prices.length : null;
@@ -45,7 +58,7 @@ export function marketSnapshot(spot, forwards) {
   const volatility = dailyVolatility == null ? null : dailyVolatility * Math.sqrt(365);
 
   const byProduct = {};
-  for (const r of forwards) if (/^CAL-\d{2}/i.test(r.productName) && /BL|BASE/i.test(r.productName)) (byProduct[r.productName] ??= []).push(r);
+  for (const r of forwards) if (/CAL-\d{2}/i.test(r.productName) && /BL|BASE/i.test(r.productName)) (byProduct[r.productName] ??= []).push(r);
   const curve = Object.entries(byProduct).map(([product, rs]) => {
     rs.sort((x, y) => String(x.tradeDate).localeCompare(String(y.tradeDate)));
     const px = (r) => Number(r.settlement ?? r.last);

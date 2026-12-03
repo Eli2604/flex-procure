@@ -309,35 +309,9 @@ const routes = {
   },
 
   offers: async () => {
-    const p = qs();
-    // A comparison is per site: offers are priced on THAT site's volume.
-    if (isCapex(scopeOf().utility)) {
-      if (await needSite('Quote comparison', 'Quotes are compared for one site — choose a site.')) return;
-      return quotesPage();
-    }
-    if (await needSite('Offer comparison', 'Offers are compared on one site\'s volume — choose a site.')) return;
-    const r = await api(`offers/compare?${clean({ ...Object.fromEntries(p), utility: utilOr() })}`);
-    view.innerHTML = `<h1>Offer comparison</h1>${utilNote()}
-      <form class="filters">
-        <label>Period from<input type="date" name="from" value="${esc(p.get('from') || '')}"></label><label>to<input type="date" name="to" value="${esc(p.get('to') || '')}"></label>
-        <label>Weight price<input type="number" step="0.05" name="wPrice" value="${p.get('wPrice') || r.weights.price.toFixed(2)}" style="width:80px"></label>
-        <label>risk<input type="number" step="0.05" name="wRisk" value="${p.get('wRisk') || r.weights.risk.toFixed(2)}" style="width:80px"></label>
-        <label>service<input type="number" step="0.05" name="wService" value="${p.get('wService') || r.weights.service.toFixed(2)}" style="width:80px"></label>
-        <label class="check inline"><input type="checkbox" name="superseded" value="1" ${p.get('superseded') === '1' ? 'checked' : ''}><span>Show superseded versions</span></label></form>
-      <p class="muted">Priced on ${num(r.assumptions.volumeMWhPerYear, 0)} MWh/yr and indices ${esc(Object.entries(r.assumptions.indices || {}).map(([k, v]) => `${k} ${num(v)}`).join(', ') || '(EMS market data unavailable)')}.</p>
-      <div class="row">${r.best ? `<div class="card best"><b>Best: ${esc(r.best.supplier)}</b><br>${esc(r.best.why)}</div>` : ''}
-        ${r.worst ? `<div class="card worst"><b>Worst: ${esc(r.worst.supplier)}</b><br>${esc(r.worst.why)}</div>` : ''}
-        <div class="card"><b>Spread</b><br>${eur(r.spread)} / year between cheapest and dearest</div></div>
-      <h2>Ranking</h2><div class="wrap"><table><tr><th>Supplier</th><th>Offered</th><th>Period</th><th class="n">€/MWh</th><th class="n">€/year</th><th>Risk</th><th class="n">Service</th><th class="n">Score</th></tr>
-      ${r.rows.map((o) => `<tr><td><a href="#/contract?id=${o.id}">${esc(o.supplier)}</a> ${o.expired ? pill('expired', 'muted') : ''}${o.supersededBy ? ` ${pill('superseded', 'muted')}` : ''}</td><td>${esc(o.offeredAt)}</td>
-        <td>${esc(o.period.start)} → ${esc(o.period.end)}</td><td class="n">${num(o.perMWh, 2)}</td><td class="n">${eur(o.annualCost)}${o.unpriced.length ? ` <span class="pill warning" title="${esc(o.unpriced.join(', '))}">partial</span>` : ''}</td>
-        <td>${pill(`${o.risk.level} ${o.risk.score}`, o.risk.level)}</td><td class="n">${o.scores.service}</td><td class="n"><b>${o.total}</b></td></tr>`).join('')}</table></div>
-      ${r.superseded && p.get('superseded') !== '1' ? `<p class="muted small">${r.superseded} earlier version(s) of re-issued offers hidden — each supplier is ranked on its latest offer.</p>` : ''}
-      <h2>Offers through time</h2><div class="card"><canvas id="tl"></canvas></div>`;
-    bindFilters();
-    const bySupplier = {};
-    for (const t of r.timeline) (bySupplier[t.supplier] ??= []).push({ x: t.offeredAt, y: t.perMWh });
-    chart('tl', { type: 'line', data: { datasets: Object.entries(bySupplier).map(([label, data]) => ({ label, data, tension: 0.2 })) }, options: { parsing: { xAxisKey: 'x', yAxisKey: 'y' }, scales: { x: { type: 'category', labels: [...new Set(r.timeline.map((t) => t.offeredAt))] }, y: { title: { display: true, text: '€/MWh' } } } } });
+    // Offers are compared for one site: priced on THAT site's measured volume, or quoted for it.
+    if (await needSite(isCapex(utilOr()) ? 'Quotes' : 'Offers', 'Offers are compared for one site — choose a site.')) return;
+    return offersPage();
   },
 
   contract: async () => {
@@ -430,7 +404,7 @@ const routes = {
         ${STATUS.map(([k, label]) => `<a class="chip ${st === k ? 'on' : ''} ${counts[k] ? '' : 'none'}" href="${link('invoices', { status: k })}">${esc(label)} <span class="count">${counts[k] || 0}</span></a>`).join('')}
       </nav>
       ${list.length ? `<div class="wrap"><table><tr><th>Number</th><th>Supplier</th><th>Site</th><th>Period</th><th class="n">Excl. VAT</th><th>Result</th><th class="n">Impact</th></tr>
-      ${list.map((i) => `<tr><td><a href="#/invoice?id=${i.id}">${esc(i.number)}</a></td><td>${esc(i.supplierName)}</td><td>${esc(i.Site?.name || '')}</td><td>${esc(i.periodStart)} → ${esc(i.periodEnd)}</td>
+      ${list.map((i) => `<tr data-about="${esc(i.supplierName || '')}"><td><a href="#/invoice?id=${i.id}">${esc(i.number)}</a></td><td>${esc(i.supplierName)}</td><td>${esc(i.Site?.name || '')}</td><td>${esc(i.periodStart)} → ${esc(i.periodEnd)}</td>
         <td class="n">${eur(i.totalExclVat)}</td><td>${pill(i.verificationStatus)}</td><td class="n">${eur(i.verification?.impact)}</td></tr>`).join('')}</table></div>`
       : `<div class="card empty">${total ? `No invoices with this result. <a href="${link('invoices')}">Show all →</a>` : 'No invoices in this scope yet.'}</div>`}`;
   },
@@ -473,7 +447,7 @@ const routes = {
   suppliers: async () => {
     const s = await api(`suppliers?${scopeQs()}`);
     view.innerHTML = `<h1>Supplier performance</h1><div class="wrap"><table><tr><th>Supplier</th><th class="n">Score</th><th class="n">Invoice accuracy</th><th class="n">Verified</th><th class="n">Over-billed</th><th class="n">On time</th><th class="n">Disputes</th><th class="n">Response (days)</th></tr>
-      ${s.map((x) => `<tr><td>${esc(x.supplier)}</td><td class="n"><b>${x.score ?? '—'}</b></td><td class="n">${x.metrics.invoiceAccuracy ?? '—'}%</td><td class="n">${x.metrics.invoicesVerified}</td><td class="n">${eur(x.metrics.overbilledEur)}</td><td class="n">${x.metrics.timeliness ?? '—'}%</td><td class="n">${x.metrics.disputes}</td><td class="n">${x.metrics.avgResponseDays ?? '—'}</td></tr>`).join('')}</table></div>`;
+      ${s.map((x) => `<tr data-about="${esc(x.supplier)}"><td>${esc(x.supplier)}</td><td class="n"><b>${x.score ?? '—'}</b></td><td class="n">${x.metrics.invoiceAccuracy ?? '—'}%</td><td class="n">${x.metrics.invoicesVerified}</td><td class="n">${eur(x.metrics.overbilledEur)}</td><td class="n">${x.metrics.timeliness ?? '—'}%</td><td class="n">${x.metrics.disputes}</td><td class="n">${x.metrics.avgResponseDays ?? '—'}</td></tr>`).join('')}</table></div>`;
   },
 
   recommendations: async () => {
@@ -616,32 +590,6 @@ document.addEventListener('click', async (e) => {
   await api(`quotes/${type}/${id}/${action}`, { method: 'POST' }); render();
 });
 
-async function quotesPage() {
-  const p = qs(); const area = scopeOf().utility;
-  const r = await api(`quotes/compare?${clean({ ...Object.fromEntries(p), utility: area })}`);
-  const label = utilLabel(area);
-  const per = r.basis === 'perKw' ? '€/kW' : r.basis === 'perKwh' ? '€/kWh' : null;
-  const perOf = (o) => (r.basis === 'perKw' ? o.perKw : r.basis === 'perKwh' ? o.perKwh : null);
-  const budgetHref = link('budget', { year: r.year });
-  view.innerHTML = `<h1>Quote comparison — ${esc(label)}</h1>
-    <p class="muted">Quotes for this site compared on price${per ? ` per ${per.slice(2)} (they differ in size)` : ''} and on what their terms leave at your risk: advance payment, warranty, delivery commitment, price revision and every clause. ${r.budget != null ? `Investment budget ${r.year}: <b>${eur(r.budget)}</b> (<a href="${budgetHref}">budget</a>).` : `No investment budget set yet — <a href="${budgetHref}">set one</a> to see each quote against it.`}</p>
-    <form class="filters"><label>Weight price<input type="number" step="0.05" min="0" max="1" name="wPrice" value="${p.get('wPrice') || r.weights.price}" style="width:80px"></label><span class="muted small">risk weighs the rest</span></form>
-    ${r.rows.length ? `<div class="row">
-      ${r.best ? `<div class="card best"><b>Best overall: ${esc(r.best.supplier)}</b><br>${esc(r.best.why)}</div>` : ''}
-      ${r.cheapest ? `<div class="card worst"><b>Cheapest: ${esc(r.cheapest.supplier)}</b><br>${esc(r.cheapest.why)}</div>` : ''}
-      <div class="card"><b>Spread</b><br>${eur(r.spread)} between the cheapest and the dearest quote</div></div>
-    <h2>Ranking</h2><div class="wrap"><table><tr><th>Supplier</th><th>Quoted</th><th class="n">Total excl. VAT</th>${per ? `<th class="n">${per}</th>` : ''}<th class="n">vs budget</th><th class="n">At order</th><th class="n">Warranty</th><th>${area === 'installation_works' ? 'Start' : 'Delivery'}</th><th>Risk</th><th class="n">Score</th></tr>
-    ${r.rows.map((o) => `<tr><td><a href="#/document?id=${o.DocumentId}">${esc(o.supplier || '?')}</a> ${o.status === 'accepted' ? pill('accepted', 'low') : ''}${o.expired ? pill('expired', 'muted') : ''}</td><td>${esc(o.quotedAt || '')}</td>
-      <td class="n">${eur(o.total)}</td>${per ? `<td class="n">${eur(perOf(o))}</td>` : ''}
-      <td class="n">${o.vsBudget == null ? '—' : pill(`${o.vsBudget > 0 ? '+' : ''}${eur(o.vsBudget)}`, o.vsBudget > 0 ? 'high' : 'low')}</td>
-      <td class="n">${o.advancePct != null ? `${o.advancePct}%` : '—'}</td><td class="n">${o.warrantyMonths ? `${o.warrantyMonths} mo` : '—'}</td><td>${esc(o.deliveryDate || o.startDate || '—')}</td>
-      <td>${pill(`${o.risk.level} ${o.risk.score}`, o.risk.level)}</td><td class="n"><b>${o.total_score}</b></td></tr>`).join('')}</table></div>
-    <h2>Why the risk differs</h2>
-    <div class="grid quote-risks">${r.rows.map((o) => `<div class="card"><b>${esc(o.supplier || '?')}</b> ${pill(`${o.risk.level} ${o.risk.score}`, o.risk.level)}${riskList({ factors: o.risk.factors.slice(0, 4) })}<a href="#/document?id=${o.DocumentId}">Clause review →</a></div>`).join('')}</div>`
-    : `<div class="card empty">No ${esc(label.toLowerCase())} quotes for this site yet. Drop one in the customer's folder and it appears here.</div>`}`;
-  bindFilters();
-}
-
 async function capexPage() {
   const p = qs(); const area = scopeOf().utility;
   const b = await api(`capex?${clean({ ...Object.fromEntries(p), utility: area })}`);
@@ -655,7 +603,7 @@ async function capexPage() {
     <div class="grid">${kpi(eur(b.budget), 'budget')}${kpi(eur(b.quotes.lowest), 'lowest quote')}${kpi(eur(b.quotes.highest), 'highest quote')}${kpi(eur(b.committed || null), 'accepted')}${kpi(eur(b.invoiced || null), 'invoiced')}${kpi(eur(b.remaining), b.remainingBasis === 'accepted' ? 'left after the accepted quote' : b.remainingBasis === 'cheapest' ? 'left after the cheapest quote' : 'left')}</div>
     ${b.rows.length ? `<div class="card"><canvas id="capex"></canvas></div>
     <h2>Quotes against the budget</h2><div class="wrap"><table><tr><th>Supplier</th><th class="n">Total excl. VAT</th><th class="n">vs budget</th><th>Risk</th><th>Status</th><th></th></tr>
-    ${b.rows.map((o) => `<tr><td><a href="#/document?id=${o.DocumentId}">${esc(o.supplier || '?')}</a></td><td class="n">${eur(o.total)}</td>
+    ${b.rows.map((o) => `<tr data-about="${esc(o.supplier || '')}"><td><a href="#/document?id=${o.DocumentId}">${esc(o.supplier || '?')}</a></td><td class="n">${eur(o.total)}</td>
       <td class="n">${o.vsBudget == null ? '—' : pill(`${o.vsBudget > 0 ? '+' : ''}${eur(o.vsBudget)}`, o.vsBudget > 0 ? 'high' : 'low')}</td><td>${pill(`${o.risk.level} ${o.risk.score}`, o.risk.level)}</td>
       <td>${pill(o.status, o.status === 'accepted' ? 'low' : '')}</td><td class="n">${canBuy() && o.status !== 'accepted' ? `<button class="ghost" data-quote="${o.type}/${o.id}/accept">Accept</button>` : ''}</td></tr>`).join('')}</table></div>
     <p><a href="${quotesHref}">Compare these quotes on price, terms and risk →</a></p>`
@@ -674,35 +622,199 @@ async function capexPage() {
   ] }, options: { scales: { y: { beginAtZero: true, title: { display: true, text: '€' } } } } });
 }
 
-// ── Advice on each page: what to do next here, and what it is based on ──
+// ── Offers: Vendors · Price evolution · Price vs risk (docs/design/advice-offers-proposals.html, round 2) ──
+const OFFER_VIEWS = [['vendors', 'Vendors'], ['evolution', 'Price evolution'], ['matrix', 'Price vs risk']];
+const SERIES = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
+const DAY_MS = 864e5;
+
+async function offersPage() {
+  const p = qs(); const area = utilOr(); const capex = isCapex(area);
+  const v = OFFER_VIEWS.some(([k]) => k === p.get('view')) ? p.get('view') : 'vendors';
+  const o = await api(`offers/overview?${clean({ ...scopeOf(), utility: area, wPrice: p.get('wPrice'), wRisk: p.get('wRisk'), wService: p.get('wService') })}`);
+  const suppliers = [...new Set([...o.rows.map((r) => r.supplier), ...o.history.map((h) => h.supplier)])];
+  const color = (s) => SERIES[suppliers.indexOf(s) % SERIES.length];
+  const fmt = (x) => (x == null ? '—' : o.unit === '€/MWh' ? Number(x).toFixed(2) : Math.round(x).toLocaleString('nl-BE'));
+  const unitShown = o.unit === '€' ? '€ excl. VAT' : o.unit;
+  // One scale for every chart on the page, so columns compare at a glance.
+  const vals = [...o.history.map((h) => h.value), ...(o.market?.points || []).map((m) => m.value), ...o.rows.map((r) => r.price)].filter((x) => x != null);
+  const vmin = Math.min(...vals), vmax = Math.max(...vals); const pad = (vmax - vmin || vmax * 0.1 || 1) * 0.12;
+  const dates = [...o.history.map((h) => h.date), ...(o.market?.points || []).map((m) => m.date)].map((d) => Date.parse(d));
+  const S = { lo: vmin - pad, hi: vmax + pad, t0: Math.min(...dates) - 12 * DAY_MS, t1: Math.max(...dates, Date.now()) + 6 * DAY_MS };
+  // The market on a date, interpolated; null outside the period it covers (a flat line there would mislead).
+  const marketAt = (d) => {
+    const pts = o.market?.points || []; const t = Date.parse(d);
+    if (!pts.length || t < Date.parse(pts[0].date) - 20 * DAY_MS || t > Date.parse(pts.at(-1).date) + 45 * DAY_MS) return null;
+    let prev = pts[0];
+    for (const m of pts) { if (Date.parse(m.date) >= t) { const a = Date.parse(prev.date), b = Date.parse(m.date); return b === a ? m.value : prev.value + (m.value - prev.value) * Math.max(0, (t - a) / (b - a)); } prev = m; }
+    return prev.value;
+  };
+
+  const title = `${capex ? 'Quotes' : 'Offers'} — ${utilLabel(area)}`;
+  const intro = capex
+    ? `${o.rows.length} quote${o.rows.length === 1 ? '' : 's'} for this site, in ${esc(o.unitNote)}. ${o.budget != null ? `Investment budget ${o.year}: <b>${eur(o.budget)}</b> (<a href="${link('budget', { year: o.year })}">budget</a>).` : `No investment budget yet — <a href="${link('budget')}">set one</a>.`}`
+    : `${o.rows.length} supplier${o.rows.length === 1 ? '' : 's'}, latest offer each, priced on ${num(o.assumptions?.volumeMWhPerYear, 0)} MWh/yr measured by the EMS.`;
+  view.innerHTML = `<h1>${esc(title)}</h1><p class="muted">${intro}</p>
+    <nav class="segtabs" aria-label="View">${OFFER_VIEWS.map(([k, l]) => `<a href="${link('offers', { view: k })}" class="${k === v ? 'on' : ''}" ${k === v ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>
+    <div id="offerView"></div>`;
+  const box = $('#offerView');
+  if (!o.rows.length && !o.history.length) { box.innerHTML = `<div class="card empty">No ${capex ? 'quotes' : 'offers'} for ${esc(utilLabel(area).toLowerCase())} yet. Drop one in the customer's folder and it appears here.</div>`; return; }
+
+  // A line chart on the page's shared scale. compact = the small chart in a vendor column.
+  const lineChart = (series, { W = 760, H = 270, compact = false, labels = true } = {}) => {
+    const L = compact ? 34 : 56, R = compact ? 6 : 20, T = compact ? 8 : 18, B = compact ? 18 : 30;
+    const x = (d) => L + ((Date.parse(d) - S.t0) / (S.t1 - S.t0)) * (W - L - R);
+    const y = (val) => T + (1 - (val - S.lo) / (S.hi - S.lo)) * (H - T - B);
+    const fs = compact ? 9 : 11;
+    const ticks = [0, 1, 2, 3].map((i) => S.lo + ((i + 0.5) / 4) * (S.hi - S.lo));
+    const months = []; for (let d = new Date(S.t0); +d <= S.t1; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) { const m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)); if (+m >= S.t0) months.push(m); }
+    const step = Math.ceil(months.length / (compact ? 3 : 8));
+    let svg = ticks.map((t) => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="${L - 4}" y="${y(t) + 3}" text-anchor="end" font-size="${fs}" fill="var(--muted)">${Math.round(t).toLocaleString('nl-BE')}</text>`).join('');
+    svg += months.filter((_, i) => i % step === 0).map((m) => `<text x="${x(m)}" y="${H - (compact ? 4 : 8)}" text-anchor="middle" font-size="${fs}" fill="var(--muted)">${m.toLocaleString('en-GB', { month: 'short' })}</text>`).join('');
+    if (o.market?.points?.length) svg += `<polyline fill="none" stroke="var(--muted)" stroke-dasharray="5 4" stroke-width="${compact ? 1.4 : 2}" points="${o.market.points.map((m) => `${x(m.date)},${y(m.value)}`).join(' ')}"/>`;
+    for (const s of series) {
+      const pts = s.points;
+      if (pts.length > 1) svg += `<polyline fill="none" stroke="${s.color}" stroke-width="${compact ? 2 : 2.2}" points="${pts.map((h) => `${x(h.date)},${y(h.value)}`).join(' ')}"/>`;
+      svg += pts.map((h) => `<a href="${h.href}"><circle cx="${x(h.date)}" cy="${y(h.value)}" r="${compact ? 3.6 : 5.5}" fill="${h.thisSite ? s.color : 'var(--card)'}" stroke="${s.color}" stroke-width="2"><title>${esc(s.name)} · ${h.date} · ${fmt(h.value)} ${o.unit}${h.site ? ` · ${h.site}` : ''}</title></circle></a>`).join('');
+      if (labels && !compact && pts.length) { const last = pts.at(-1); svg += `<text x="${x(last.date) + 8}" y="${y(last.value) + 4}" font-size="11" font-weight="700" fill="${s.color}">${esc(s.name.split(' ')[0])}</text>`; }
+    }
+    if (labels && !compact && o.market?.points?.length) { const m = o.market.points.at(-1); svg += `<text x="${x(m.date) - 6}" y="${y(m.value) + 16}" text-anchor="end" font-size="11" fill="var(--muted)">${esc(o.market.label)}</text>`; }
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(unitShown)} over time" class="lc">${svg}</svg>`;
+  };
+  const histOf = (s) => o.history.filter((h) => h.supplier === s);
+
+  if (v === 'vendors') {
+    const rows = [...o.rows].sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+    const cheapest = o.cheapest && o.cheapest.id !== o.best?.id ? rows.find((r) => r.id === o.cheapest.id) : null;
+    box.innerHTML = `<p class="muted small">One column per supplier, best first. Each chart shows that supplier's ${capex ? 'quotes' : 'offers'} over time (${esc(o.unitNote)}); filled dots are this site, open dots other sites. ${o.market ? `Dashed: ${esc(o.market.label)}.` : ''}</p>
+      <div class="vcols">${rows.map((r, i) => {
+        const h = histOf(r.supplier); const first = h[0]?.value; const d = h.length > 1 ? r.price - first : null; const mAt = o.market && r.offeredAt ? marketAt(r.offeredAt) : null; const vm = mAt != null && r.price != null ? r.price - mAt : null;
+        return `<article class="vcol ${i === 0 ? 'best' : ''}" data-about="${esc(r.supplier)}">
+          <div class="vhead">${i === 0 ? pill('best overall', 'low') : pill(`#${i + 1}`, 'muted')}${r.id === cheapest?.id ? ` ${pill('cheapest', 'medium')}` : ''}${r.expired ? ` ${pill('expired', 'muted')}` : ''}${r.status === 'accepted' ? ` ${pill('accepted', 'low')}` : ''}</div>
+          <h3><a href="${r.href}">${esc(r.supplier)}</a></h3>
+          <div class="vprice">${fmt(r.price)}<span> ${esc(unitShown)}</span></div>
+          ${lineChart([{ name: r.supplier, color: color(r.supplier), points: h }], { W: 240, H: 112, compact: true })}
+          <dl>
+            <div><dt>${capex ? 'Since first quote' : 'Since first offer'}</dt><dd class="${d == null ? '' : d < 0 ? 'down' : d > 0 ? 'up' : ''}">${d == null ? 'first one' : `${d > 0 ? '+' : ''}${fmt(d)}`}</dd></div>
+            ${o.market ? `<div><dt>vs market then</dt><dd>${vm == null ? '—' : `${vm > 0 ? '+' : ''}${fmt(vm)}`}</dd></div>` : ''}
+            <div><dt>${esc(r.amountLabel)}</dt><dd>${eur(r.amount)}</dd></div>
+            <div><dt>Risk</dt><dd>${pill(`${r.risk.level} ${r.risk.score}`, r.risk.level)}</dd></div>
+            ${r.facts.map(([k, val]) => `<div><dt>${esc(k)}</dt><dd>${esc(val)}</dd></div>`).join('')}
+          </dl></article>`; }).join('')}</div>
+      <details class="alldetails"><summary>All details: ranking${capex ? '' : ' and weights'}</summary>
+        ${capex ? '' : `<form class="filters"><label>Weight price<input type="number" step="0.05" name="wPrice" value="${esc(p.get('wPrice') || '')}" placeholder="0.60" style="width:80px"></label><label>risk<input type="number" step="0.05" name="wRisk" value="${esc(p.get('wRisk') || '')}" placeholder="0.25" style="width:80px"></label><label>service<input type="number" step="0.05" name="wService" value="${esc(p.get('wService') || '')}" placeholder="0.15" style="width:80px"></label></form>`}
+        <div class="wrap"><table><tr><th>Supplier</th><th>${capex ? 'Quoted' : 'Offered'}</th><th class="n">${esc(unitShown)}</th><th class="n">${esc(rows[0]?.amountLabel || '')}</th><th>Risk</th><th class="n">Score</th></tr>
+        ${rows.map((r) => `<tr data-about="${esc(r.supplier)}"><td><a href="${r.href}">${esc(r.supplier)}</a></td><td>${esc(r.offeredAt || '')}</td><td class="n">${fmt(r.price)}</td><td class="n">${eur(r.amount)}</td><td>${pill(`${r.risk.level} ${r.risk.score}`, r.risk.level)}</td><td class="n"><b>${r.score ?? '—'}</b></td></tr>`).join('')}</table></div>
+        ${o.spread ? `<p class="muted small">${eur(o.spread)} between the cheapest and the dearest.</p>` : ''}</details>`;
+    bindFilters({ view: 'vendors' });
+  }
+
+  if (v === 'evolution') {
+    const series = suppliers.filter((s) => histOf(s).length).map((s) => ({ name: s, color: color(s), points: histOf(s) }));
+    const table = series.map((s) => {
+      const diffs = o.market ? s.points.map((h) => { const m = marketAt(h.date); return m == null ? null : h.value - m; }).filter((x) => x != null) : [];
+      const avg = diffs.length ? diffs.reduce((a, b) => a + b, 0) / diffs.length : null;
+      const first = s.points[0], last = s.points.at(-1);
+      const m0 = o.market ? marketAt(first.date) : null; const m1 = o.market ? marketAt(last.date) : null;
+      const moved = s.points.length > 1 ? (o.market ? (m0 != null && m1 != null ? (last.value - first.value) - (m1 - m0) : null) : last.value - first.value) : null;
+      const tol = (S.hi - S.lo) * 0.04;
+      const reads = moved == null ? pill(s.points.length > 1 ? 'no market data then' : 'one so far', 'muted') : moved < -tol ? pill('getting sharper', 'low') : moved > tol ? pill(o.market ? 'rising faster than the market' : 'getting dearer', 'high') : pill(o.market ? 'follows the market' : 'steady', 'muted');
+      return `<tr data-about="${esc(s.name)}"><td><span class="sw" style="background:${s.color}"></span>${esc(s.name)}</td><td class="n">${s.points.length}</td><td class="n">${s.points.filter((h) => h.thisSite).length}</td>
+        ${o.market ? `<td class="n">${avg == null ? '—' : `${avg > 0 ? '+' : ''}${fmt(avg)}`}</td>` : ''}<td class="n">${moved == null ? '—' : `${moved > 0 ? '+' : ''}${fmt(moved)}`}</td><td>${reads}</td></tr>`;
+    }).join('');
+    box.innerHTML = `<p class="muted small">Every ${capex ? 'quote' : 'offer'} for ${esc(utilLabel(area).toLowerCase())}, all customers (${esc(o.unitNote)}). Filled dots: this site. ${o.market ? `Dashed: ${esc(o.market.label)}${o.market.source === 'offers' ? ' — no market index for this area, so the middle of all quotes stands in' : ''}.` : ''}</p>
+      <div class="card chartcard">${lineChart(series)}<div class="legend">${series.map((s) => `<span data-about="${esc(s.name)}"><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}${o.market ? `<span><i class="dash"></i>${esc(o.market.label)}</span>` : ''}</div></div>
+      <div class="wrap"><table><tr><th>Vendor</th><th class="n">${capex ? 'Quotes' : 'Offers'}</th><th class="n">This site</th>${o.market ? '<th class="n">Avg. above market</th>' : ''}<th class="n">${o.market ? 'Moved vs market' : 'Moved'}</th><th>Reads as</th></tr>${table}</table></div>`;
+  }
+
+  if (v === 'matrix') {
+    const keys = Object.keys(o.metrics);
+    const mx = keys.includes(p.get('mx')) ? p.get('mx') : 'price'; const my = keys.includes(p.get('my')) ? p.get('my') : 'risk';
+    const lowBetter = (k) => o.metrics[k][1] === 'low';
+    const pts = o.rows.filter((r) => r.metrics[mx] != null && r.metrics[my] != null).map((r) => ({ r, x: r.metrics[mx], y: r.metrics[my] }));
+    const missing = o.rows.filter((r) => r.metrics[mx] == null || r.metrics[my] == null);
+    const atLeast = (k, a, b) => (lowBetter(k) ? a <= b : a >= b); const strictly = (k, a, b) => (lowBetter(k) ? a < b : a > b);
+    for (const q of pts) q.dom = pts.some((z) => z !== q && atLeast(mx, z.x, q.x) && atLeast(my, z.y, q.y) && (strictly(mx, z.x, q.x) || strictly(my, z.y, q.y)));
+    const W = 720, H = 360, L = 70, R = 28, T = 22, B = 50;
+    const span = (a) => { const lo = Math.min(...a), hi = Math.max(...a); const pd = (hi - lo || Math.abs(hi) || 1) * 0.2; return [lo >= 0 ? Math.max(0, lo - pd) : lo - pd, hi + pd]; };
+    const [x0, x1] = pts.length ? span(pts.map((q) => q.x)) : [0, 1]; const [y0, y1] = pts.length ? span(pts.map((q) => q.y)) : [0, 1];
+    const sx = (val) => L + ((val - x0) / (x1 - x0)) * (W - L - R); const sy = (val) => T + (1 - (val - y0) / (y1 - y0)) * (H - T - B);
+    const tick = (val) => (Math.abs(val) >= 1000 ? Math.round(val).toLocaleString('nl-BE') : Math.abs(val) >= 10 ? Math.round(val) : val.toFixed(1));
+    const qx = lowBetter(mx) ? L : (L + W - R) / 2; const qy = lowBetter(my) ? (T + H - B) / 2 : T;
+    const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.metrics[mx][0])} against ${esc(o.metrics[my][0])}" class="lc">
+      <rect x="${qx}" y="${qy}" width="${(W - L - R) / 2}" height="${(H - T - B) / 2}" fill="var(--good-soft)"/><text x="${qx + 8}" y="${qy + 16}" font-size="11" font-weight="700" fill="var(--ok)">better on both</text>
+      ${[0, 1, 2, 3].map((i) => { const val = x0 + ((i + 0.5) / 4) * (x1 - x0); return `<line x1="${sx(val)}" x2="${sx(val)}" y1="${T}" y2="${H - B}" stroke="var(--line)"/><text x="${sx(val)}" y="${H - B + 16}" text-anchor="middle" font-size="11" fill="var(--muted)">${tick(val)}</text>`; }).join('')}
+      ${[0, 1, 2, 3].map((i) => { const val = y0 + ((i + 0.5) / 4) * (y1 - y0); return `<line x1="${L}" x2="${W - R}" y1="${sy(val)}" y2="${sy(val)}" stroke="var(--line)"/><text x="${L - 6}" y="${sy(val) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${tick(val)}</text>`; }).join('')}
+      <text x="${(L + W - R) / 2}" y="${H - 10}" text-anchor="middle" font-size="12" fill="var(--ink)">${esc(o.metrics[mx][0])} — ${lowBetter(mx) ? 'lower is better' : 'higher is better'}</text>
+      <text x="16" y="${(T + H - B) / 2}" text-anchor="middle" font-size="12" fill="var(--ink)" transform="rotate(-90 16 ${(T + H - B) / 2})">${esc(o.metrics[my][0])} — ${lowBetter(my) ? 'lower is better' : 'higher is better'}</text>
+      ${pts.map((q) => { const right = sx(q.x) > W - 210; return `<a href="${q.r.href}"><g opacity="${q.dom ? 0.4 : 1}" data-about="${esc(q.r.supplier)}"><circle cx="${sx(q.x)}" cy="${sy(q.y)}" r="9" fill="${color(q.r.supplier)}" stroke="var(--card)" stroke-width="2"><title>${esc(q.r.supplier)}: ${tick(q.x)} · ${tick(q.y)}</title></circle>
+        <text x="${right ? sx(q.x) - 14 : sx(q.x) + 14}" text-anchor="${right ? 'end' : 'start'}" y="${sy(q.y) + 4}" font-size="12" font-weight="700" fill="var(--ink)">${esc(q.r.supplier.split(' ')[0])}${q.dom ? ' (beaten)' : ''}</text></g></a>`; }).join('')}
+    </svg>`;
+    const opt = (sel) => keys.map((k) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(o.metrics[k][0])}</option>`).join('');
+    box.innerHTML = `<form class="filters"><label>Across<select name="mx">${opt(mx)}</select></label><label>Up<select name="my">${opt(my)}</select></label>
+      <span class="muted small">Greyed: another ${capex ? 'quote' : 'offer'} is at least as good on both and better on one.</span></form>
+      <div class="card chartcard">${pts.length ? svg : '<p class="muted">No offers have both of these measures.</p>'}</div>
+      ${missing.length ? `<p class="muted small">Not plotted (measure unknown): ${missing.map((r) => esc(r.supplier)).join(', ')}.</p>` : ''}`;
+    bindFilters({ view: 'matrix' });
+  }
+}
+
+// ── Help pane: advice for the page on the right; a drawer on narrow screens ──
 const ADVICE_PAGES = { offers: 'offers', contract: 'contract', budget: 'budget', invoices: 'invoices', renewals: 'renewals', suppliers: 'suppliers' };
 const INTEL = { market: 'Market prices', site: 'EMS site data', supplier: 'Supplier record', contract: 'Contract terms', offers: 'Offers & quotes', budget: 'Budget', invoices: 'Invoice checks' };
-let adviceOpen = true;
-try { adviceOpen = localStorage.getItem('fp.adviceOpen') !== '0'; } catch { /* default open */ }
+const narrow = () => window.matchMedia('(max-width: 1200px)').matches;
+let helpOpen = true;
+try { helpOpen = localStorage.getItem('fp.helpOpen') !== '0'; } catch { /* default open */ }
+let helpSeq = 0;
+function setHelp(state) {
+  const pane = $('#help'); const btn = $('#helpBtn');
+  const has = state === 'items' || state === 'loading';
+  btn.hidden = !has; pane.hidden = !has;
+  document.body.classList.toggle('help-on', has && helpOpen && !narrow());
+  btn.setAttribute('aria-expanded', String(narrow() ? document.body.classList.contains('help-open') : helpOpen));
+}
 async function addAdvice(name) {
-  const topic = ADVICE_PAGES[name];
-  const h1 = view.querySelector('h1');
-  if (!topic || !h1) return;
-  const p = qs();
-  if (['offers', 'budget'].includes(topic) && !p.get('site')) return;
-  const sec = document.createElement('section');
-  sec.className = 'advice'; sec.setAttribute('aria-label', 'Advice');
-  sec.innerHTML = '<p class="muted small">Working out advice…</p>';
-  let at = h1; while (at.nextElementSibling && at.nextElementSibling.matches('p.muted, p.small')) at = at.nextElementSibling;
-  at.after(sec);
+  const seq = ++helpSeq;
+  const pane = $('#help'); const btn = $('#helpBtn');
+  document.body.classList.remove('help-open');
+  const topic = ADVICE_PAGES[name]; const p = qs();
+  if (!topic || (['offers', 'budget'].includes(topic) && !p.get('site'))) { setHelp('none'); return; }
+  pane.innerHTML = '<p class="muted small">Working out advice…</p>';
+  btn.innerHTML = '<svg aria-hidden="true"><use href="#i-advice"/></svg>Advice <span class="n">…</span>'; setHelp('loading');
   let items;
   try { items = await api(`advice/${topic}?${clean({ ...Object.fromEntries(p), ...(topic === 'contract' ? { id: p.get('id') } : {}) })}`); }
-  catch { sec.remove(); return; }
-  if (!document.body.contains(sec)) return;
-  if (!items.length) { sec.remove(); return; }
+  catch { items = []; }
+  if (seq !== helpSeq) return;
+  if (!items.length) { setHelp('none'); return; }
   const used = [...new Set(items.flatMap((x) => x.intel || []))];
-  sec.innerHTML = `<details ${adviceOpen ? 'open' : ''}><summary><svg aria-hidden="true"><use href="#i-advice"/></svg><b>Advice</b> <span class="count">${items.length}</span>
-      <span class="muted small">based on ${used.map((k) => INTEL[k] || k).join(' · ')}</span></summary>
-    <ol>${items.map((x) => `<li class="adv adv-${x.priority}"><span class="pill ${x.priority === 'high' ? 'high' : x.priority === 'medium' ? 'medium' : 'low'}">${x.priority}</span>
-      <div><b>${esc(x.title)}</b>${x.href ? ` <a href="${esc(x.href)}">open →</a>` : ''}<p>${esc(x.why)}</p>
-      <span class="intel">${(x.intel || []).map((k) => `<span>${esc(INTEL[k] || k)}</span>`).join('')}</span></div></li>`).join('')}</ol></details>`;
-  sec.querySelector('details').addEventListener('toggle', (e) => { adviceOpen = e.target.open; try { localStorage.setItem('fp.adviceOpen', adviceOpen ? '1' : '0'); } catch { /* per session only */ } });
+  const high = items.filter((x) => x.priority === 'high').length;
+  btn.innerHTML = `<svg aria-hidden="true"><use href="#i-advice"/></svg>Advice <span class="n ${high ? 'hot' : ''}">${high || items.length}</span>`;
+  pane.innerHTML = `<header><h2><svg aria-hidden="true"><use href="#i-advice"/></svg>Advice for this page</h2><button type="button" class="ghost close" id="helpClose" aria-label="Close advice">×</button></header>
+    <p class="muted small">Based on ${used.map((k) => INTEL[k] || k).join(' · ')}</p>
+    <ol>${items.map((x) => `<li class="adv adv-${x.priority}" ${x.about ? `data-about="${esc(x.about)}"` : ''}>
+      <div class="t">${pill(x.priority, x.priority === 'high' ? 'high' : x.priority === 'medium' ? 'medium' : 'low')}<b>${esc(x.title)}</b></div>
+      <p>${esc(x.why)}</p>
+      <div class="intel">${(x.intel || []).map((k) => `<span>${esc(INTEL[k] || k)}</span>`).join('')}${x.href ? `<a href="${esc(x.href)}">open →</a>` : ''}</div></li>`).join('')}</ol>`;
+  setHelp('items');
 }
+// Toggle: a pane beside the page on wide screens (remembered), a drawer on narrow ones.
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#helpBtn')) {
+    if (narrow()) document.body.classList.toggle('help-open');
+    else { helpOpen = !helpOpen; try { localStorage.setItem('fp.helpOpen', helpOpen ? '1' : '0'); } catch { /* this session only */ } }
+    setHelp('items');
+  } else if (e.target.closest('#helpClose')) {
+    if (narrow()) document.body.classList.remove('help-open'); else { helpOpen = false; try { localStorage.setItem('fp.helpOpen', '0'); } catch { /* this session only */ } }
+    setHelp('items');
+  }
+});
+window.matchMedia('(max-width: 1200px)').addEventListener('change', () => { if (!$('#help').hidden) setHelp('items'); });
+// Advice ⇄ what it's about: hovering one lights up the other.
+document.addEventListener('mouseover', (e) => {
+  const el = e.target.closest('[data-about]');
+  const key = el?.dataset.about || '';
+  document.querySelectorAll('.about-hl').forEach((x) => { if (x.dataset.about !== key) x.classList.remove('about-hl'); });
+  if (key) document.querySelectorAll(`[data-about="${CSS.escape(key)}"]`).forEach((x) => x.classList.add('about-hl'));
+});
 
 // ── Settings → Deadlines & renewals ──
 function deadlineBlock(s, isAdmin) {
@@ -919,7 +1031,7 @@ document.addEventListener('submit', async (e) => {
 const kvn = (k, v, note) => `<div class="card kpi"><span>${esc(k)}</span><b style="font-size:16px">${esc(v ?? '—')}</b>${note ? `<span class="muted small">${esc(note)}</span>` : ''}</div>`;
 const kv = (k, v) => `<div class="card kpi"><span>${esc(k)}</span><b style="font-size:16px">${esc(v ?? '—')}</b></div>`;
 const obligationsTable = (o) => (o.length ? `<div class="wrap"><table><tr><th>Due</th><th>What</th><th>Site</th><th></th></tr>${o.map((x) => `<tr><td>${esc(x.dueDate)}</td><td>${x.ContractId ? `<a href="#/contract?id=${x.ContractId}">${esc(x.title)}</a>` : esc(x.title)}</td><td>${esc(x.Site?.name || '')}</td><td>${x.id ? `<button class="ghost" data-done="${x.id}">Done</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="muted">Nothing due.</p>');
-const renewalsTable = (r) => (r.length ? `<div class="wrap"><table><tr><th>Supplier</th><th>Utility</th><th>Notice deadline</th><th class="n">Days left</th><th>Ends</th><th>Tacit renewal</th></tr>${r.map((x) => `<tr><td><a href="#/contract?id=${x.id}">${esc(x.supplier)}</a></td><td>${esc(x.utility)}</td><td title="${esc(x.sources?.notice || '')}">${x.noticeKnown === false ? `<span class="muted">no notice period found</span>` : esc(x.noticeDeadline)}</td><td class="n">${pill(x.daysToNotice, x.daysToNotice < 30 ? 'high' : x.daysToNotice < 90 ? 'medium' : 'low')}</td><td title="${esc(x.sources?.end || '')}">${esc(x.endDate)}${x.renewals ? ` <span class="muted small">renewed ${x.renewals}×</span>` : x.sources?.end?.startsWith('calculated') ? ' <span class="muted small">calculated</span>' : ''}</td><td>${x.autoRenewal ? 'yes' : 'no'}</td></tr>`).join('')}</table></div>` : '<p class="muted">No contracts ending in this horizon.</p>');
+const renewalsTable = (r) => (r.length ? `<div class="wrap"><table><tr><th>Supplier</th><th>Utility</th><th>Notice deadline</th><th class="n">Days left</th><th>Ends</th><th>Tacit renewal</th></tr>${r.map((x) => `<tr data-about="${esc(x.supplier)}"><td><a href="#/contract?id=${x.id}">${esc(x.supplier)}</a></td><td>${esc(x.utility)}</td><td title="${esc(x.sources?.notice || '')}">${x.noticeKnown === false ? `<span class="muted">no notice period found</span>` : esc(x.noticeDeadline)}</td><td class="n">${pill(x.daysToNotice, x.daysToNotice < 30 ? 'high' : x.daysToNotice < 90 ? 'medium' : 'low')}</td><td title="${esc(x.sources?.end || '')}">${esc(x.endDate)}${x.renewals ? ` <span class="muted small">renewed ${x.renewals}×</span>` : x.sources?.end?.startsWith('calculated') ? ' <span class="muted small">calculated</span>' : ''}</td><td>${x.autoRenewal ? 'yes' : 'no'}</td></tr>`).join('')}</table></div>` : '<p class="muted">No contracts ending in this horizon.</p>');
 // Charts take colour, type and grid from the brand tokens (brand.css), so they
 // follow light/dark and a rebrand without touching this file.
 function chart(id, cfg) {

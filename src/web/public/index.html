@@ -100,13 +100,17 @@
     <div class="crumb" id="crumb"></div>
     <div class="head-tools">
       <div class="util" id="utilFilter" role="group" aria-label="Utility"></div>
+      <button type="button" class="help-btn" id="helpBtn" aria-controls="help" aria-expanded="true" hidden>Advice</button>
       <div class="acct-wrap">
         <button type="button" class="acct" id="acct" aria-haspopup="dialog" aria-expanded="false" title="Customer and site"></button>
         <div class="acct-pop" id="acctPop" role="dialog" aria-label="Choose customer and site" hidden></div>
       </div>
     </div>
   </header>
-  <div id="view"></div>
+  <div class="work">
+    <div id="view"></div>
+    <aside class="help" id="help" aria-label="Advice for this page" hidden></aside>
+  </div>
 </main>
 <script type="module" src="app.js"></script>
 </body>
