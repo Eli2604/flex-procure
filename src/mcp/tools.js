@@ -4,6 +4,7 @@
 //   • OpenAPI tool server     GET  /openapi.json   — Open WebUI (EMS chat), any
 //                             POST /tools/<name>     OpenAPI tool-calling client
 
+import * as quotesSvc from '../services/quotes.js';
 import { z } from 'zod';
 import * as insights from '../services/insights.js';
 import { verifyInvoiceRecord } from '../services/verification.js';
@@ -44,6 +45,12 @@ export const TOOLS = [
   { name: 'upcoming_deadlines', description: 'Open obligations (notice deadlines, contract ends, price-fix windows, offer expiry, warranty end) within N days, and the renewal timeframe.',
     input: { days: z.number().int().default(90) },
     run: async ({ days }) => ({ obligations: await insights.upcomingObligations(days), renewals: await insights.renewals({ horizonDays: days ? Math.max(days, 365) : null }) }) },
+  { name: 'compare_quotes', description: 'Works or equipment quotes for one site, ranked on price (per kW/kWh where the quotes give capacity) and risk (advance payment, warranty, delivery, price revision, clauses), against the investment budget.',
+    input: { siteId: z.number().int(), area: z.enum(['installation_works', 'solar', 'battery', 'chp', 'hvac', 'ev_charging']), year: z.number().int().optional() },
+    run: ({ siteId, area, year }) => quotesSvc.quoteComparison({ siteId, area, year }) },
+  { name: 'investment_budget', description: 'Investment budget for works or one equipment kind at a site: budget, quotes received, accepted quote, invoiced, remaining.',
+    input: { siteId: z.number().int(), area: z.enum(['installation_works', 'solar', 'battery', 'chp', 'hvac', 'ev_charging']), year: z.number().int().optional() },
+    run: ({ siteId, area, year }) => quotesSvc.capexBudget({ siteId, area, year }) },
   { name: 'supplier_scorecards', description: 'Supplier performance: invoice accuracy, timeliness, disputes, competitiveness, responsiveness.', input: {},
     run: () => insights.supplierScorecards() },
   { name: 'procurement_recommendation', description: 'Procurement advice for a site and utility from market evolution, the site profile and planned investments in the EMS, and the current contract.',

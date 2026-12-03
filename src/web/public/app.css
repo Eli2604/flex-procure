@@ -240,3 +240,21 @@ body.anon .pagehead { display: none; }
 .deadline-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px 22px; margin: 10px 0 4px; }
 .deadline-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
 .deadline-form .inline { display: flex; align-items: center; gap: 6px; font-weight: 400; }
+
+.quote-risks ul { margin: 6px 0 8px; padding-left: 18px; }
+
+/* Advice on each page */
+.advice { margin: 4px 0 18px; }
+.advice details { background: var(--card, #fff); border: 1px solid var(--line, #E1E6EF); border-left: 4px solid var(--accent, #2EE6C8); border-radius: 12px; padding: 4px 16px; }
+.advice summary { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 10px 0; list-style: none; flex-wrap: wrap; }
+.advice summary::-webkit-details-marker { display: none; }
+.advice summary::marker { content: ''; }
+.advice li > .pill { justify-self: start; }
+.advice summary svg { width: 18px; height: 18px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.advice summary .count { background: var(--brand-card); border-radius: 999px; padding: 0 8px; font-size: 12px; font-weight: 700; }
+.advice ol { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 10px; }
+.advice li { display: grid; grid-template-columns: 70px 1fr; gap: 10px; align-items: start; padding-top: 10px; border-top: 1px solid var(--line, #EEF1F6); }
+.advice li p { margin: 2px 0 4px; }
+.advice .intel { display: flex; gap: 6px; flex-wrap: wrap; }
+.advice .intel span { font-size: 11.5px; padding: 1px 8px; border-radius: 999px; background: var(--card-alt); color: var(--muted, #4A5673); }
+@media (max-width: 640px) { .advice li { grid-template-columns: 1fr; } }

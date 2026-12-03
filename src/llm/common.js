@@ -12,6 +12,7 @@ Rules:
 - Contract duration: endDate only when a date is printed; the term ("for 3 years", "looptijd 36 maanden") → contract.termMonths; each tacit renewal period → contract.renewalTermMonths.
 - EAN codes are 18 digits starting with 54.
 - For contracts and offers, list EVERY clause of commercial or legal consequence in contract.clauses — volume commitments and tolerance bands, exclusivity, renewal, notice, termination and its fees, price changes and indexation, caps, liability, penalties, payment terms, guarantees, assignment, governing law, disputes, force majeure, confidentiality, audit — one entry per clause, with the article number, a verbatim excerpt (≤ 400 characters) and a one-sentence plain summary. Do not merge different clauses into one entry.
+- Works and equipment quotes: list their clauses too (works.clauses / equipment.clauses): advance payment and payment schedule, warranty, delivery or start date commitment and delay penalties, price revision before delivery, liability, acceptance.
 - Invoices: one entry per printed line in invoice.lines (do not total lines up yourself).
 - confidence: your honest probability (0..1) that docType and the key figures are right.`;
 
@@ -44,6 +45,7 @@ export function parseExtraction(text, schema = DocumentExtraction) {
     json.works ??= null;
     if (json.contract && !Array.isArray(json.contract.clauses)) json.contract.clauses = [];
     if (json.contract) { json.contract.termMonths ??= null; json.contract.noticePeriodMonths ??= null; }
+    for (const k of ['works', 'equipment']) if (json[k] && !Array.isArray(json[k].clauses)) json[k].clauses = [];
   }
   const parsed = schema.safeParse(json);
   if (!parsed.success) throw new ExtractionError(`Schema mismatch: ${parsed.error.issues[0]?.path?.join('.')} ${parsed.error.issues[0]?.message}`, 'schema');

@@ -221,3 +221,34 @@ test('contract dates: end from term, tacit renewal rolls on, notice in calendar 
   const r = renewalTimeframe([{ id: 1, supplier: 'E', endDate: '2025-06-30', autoRenewal: true, renewalTermMonths: 12, noticePeriodMonths: 1 }], new Date('2026-05-01'));
   assert.equal(r[0].endDate, '2026-06-30'); assert.equal(r[0].noticeDeadline, '2026-05-31'); assert.equal(r[0].renewals, 1);
 });
+
+test('quotes: risk from advance, warranty, install and clauses; ranked per kW against budget', async () => {
+  const { compareQuotes, advanceShare, scoreQuoteRisk } = await import('../src/domain/quotes.js');
+  assert.equal(advanceShare('40% at order, 60% at commissioning'), 40);
+  assert.equal(advanceShare('30% bij bestelling'), 30);
+  const now = new Date('2026-12-03');
+  const safe = { id: 1, kind: 'equipment', supplier: 'Safe', total: 231000, warrantyMonths: 60, paymentTerms: '20% at order', includesInstallation: true, deliveryDate: '2027-04-30', items: [{ ratedKw: 200, quantity: 1 }], clauses: [] };
+  const cheap = { id: 2, kind: 'equipment', supplier: 'Cheap', total: 167500, warrantyMonths: 12, paymentTerms: '50% at order', includesInstallation: false, items: [{ ratedKw: 200, quantity: 1 }],
+    clauses: [{ type: 'price_revision', excerpt: 'Prijzen onder voorbehoud', summary: 'price may change' }] };
+  assert.ok(scoreQuoteRisk(cheap, { now }).score > scoreQuoteRisk(safe, { now }).score);
+  const r = compareQuotes([safe, cheap], { budget: 200000, now });
+  assert.equal(r.basis, 'perKw');
+  assert.equal(r.rows.find((x) => x.id === 2).vsBudget, -32500);
+  assert.equal(r.best.supplier, 'Safe');
+  assert.equal(r.cheapest.supplier, 'Cheap');
+});
+
+test('advice: tagged with its intel; supplier record, volume fit, claims and quotes', async () => {
+  const A = await import('../src/domain/advice.js');
+  const card = { supplier: 'V', score: 52, metrics: { invoiceAccuracy: 70, invoicesVerified: 10, overbilledEur: 812, disputes: 0 } };
+  assert.equal(A.supplierNote('V', card).level, 'poor');
+  assert.equal(A.supplierNote('X', null).level, 'unknown');
+  const fit = A.offerAdvice({ c: { supplierName: 'V', kind: 'offer', terms: { contractedVolumeMWh: 600, volumeTolerancePct: 10 }, clauseRisks: [] }, profile: { annualMWh: 436 }, card });
+  const vol = fit.find((x) => /Volume doesn't fit/.test(x.title));
+  assert.equal(vol.priority, 'high'); assert.deepEqual(vol.intel, ['site', 'contract']);
+  const inv = A.invoicesAdvice({ invoices: [{ supplierName: 'V', verificationStatus: 'differs', verification: { impact: 120 } }, { supplierName: 'V', verificationStatus: 'differs', verification: { impact: 80 } }, { supplierName: 'V', verificationStatus: 'ok' }] });
+  assert.match(inv[0].title, /Claim €\s?200 back on 2 invoices/);
+  assert.ok(inv.some((x) => /2 of 3 invoices wrong/.test(x.title)));
+  assert.ok(A.suppliersAdvice({ cards: [card] }).some((x) => /V: claim back/.test(x.title)));
+  assert.ok(!A.suppliersAdvice({ cards: [{ ...card, score: 79 }] }).some((x) => /Invite/.test(x.title)));
+});

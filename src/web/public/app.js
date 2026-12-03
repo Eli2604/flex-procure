@@ -27,6 +27,8 @@ const AREA_GROUPS = [
 ];
 const UTILITIES = AREA_GROUPS.flatMap(([, l]) => l);
 const AREA_LABEL = { installation_works: 'Works', ev_charging: 'EV charging', chp: 'CHP (WKK)', hvac: 'Heat pumps & HVAC', battery: 'Batteries', fuel: 'Fuel' };
+const CAPEX_AREAS = [...AREA_GROUPS[2][1], ...AREA_GROUPS[3][1]];
+const isCapex = (u) => CAPEX_AREAS.includes(u);
 const SCOPE_KEYS = ['site', 'customer', 'utility'];
 const scopeOf = () => { const p = qs(); return Object.fromEntries(SCOPE_KEYS.map((k) => [k, p.get(k) || ''])); };
 const scopeQs = (extra = {}) => clean({ ...scopeOf(), ...extra }).toString();
@@ -286,6 +288,7 @@ const routes = {
     const w = x.works;
     const works = w ? await api(`works-quotes`).then((all) => all.find((q) => q.DocumentId === d.id)).catch(() => null) : null;
     const q = x.equipment;
+    const quote = (w || q) ? await api(`quotes/by-document/${d.id}`).catch(() => null) : null;
     const linked = x.contract ? await api('contracts').then((all) => all.find((c) => c.DocumentId === d.id)).catch(() => null) : null;
     view.innerHTML = `<h1>${catIcon(d.docType)} ${esc(d.title || d.fileName)}</h1>
       <p>${catTag(d.docType)} ${pill(d.industry ? utilLabel(d.industry) : '?', '')} ${pill(d.status)} <span class="muted">confidence ${Math.round((d.confidence || 0) * 100)}% · ${esc(d.model || '')}</span></p>
@@ -300,6 +303,7 @@ const routes = {
       ${q ? `<h2>Equipment quote</h2>
         <div class="grid">${kv('Supplier', q.supplier)}${kv('Quoted', q.quotedAt)}${kv('Valid until', q.validUntil)}${kv('Delivery', q.deliveryDate)}${kv('Installation included', q.includesInstallation == null ? '—' : q.includesInstallation ? 'yes' : 'no')}${kv('Total excl. VAT', eur(q.totalExclVat))}${kv('Warranty', q.warrantyMonths ? `${q.warrantyMonths} months` : '—')}</div>
         <div class="wrap"><table><tr><th>Item</th><th>Brand / model</th><th class="n">Qty</th><th class="n">kW</th><th class="n">kWh</th><th class="n">Unit price</th><th class="n">Amount</th></tr>${(q.items || []).map((l) => `<tr><td>${esc(l.description)}</td><td>${esc([l.brand, l.model].filter(Boolean).join(' '))}</td><td class="n">${l.quantity ?? ''}</td><td class="n">${l.ratedKw ?? ''}</td><td class="n">${l.capacityKwh ?? ''}</td><td class="n">${l.unitPrice ?? ''}</td><td class="n">${eur(l.amount)}</td></tr>`).join('')}</table></div>` : ''}
+      ${quote ? quoteReview(quote, d) : ''}
       ${linked ? `<p><a href="#/contract?id=${linked.id}">${esc(linked.kind === 'offer' ? 'Offer' : 'Contract')}: terms, risk and clause review →</a></p>` : ''}
       <details class="excerpt"><summary>All extracted data (JSON)</summary><pre>${esc(JSON.stringify(x, null, 2))}</pre></details>`;
   },
@@ -307,6 +311,10 @@ const routes = {
   offers: async () => {
     const p = qs();
     // A comparison is per site: offers are priced on THAT site's volume.
+    if (isCapex(scopeOf().utility)) {
+      if (await needSite('Quote comparison', 'Quotes are compared for one site — choose a site.')) return;
+      return quotesPage();
+    }
     if (await needSite('Offer comparison', 'Offers are compared on one site\'s volume — choose a site.')) return;
     const r = await api(`offers/compare?${clean({ ...Object.fromEntries(p), utility: utilOr() })}`);
     view.innerHTML = `<h1>Offer comparison</h1>${utilNote()}
@@ -370,6 +378,7 @@ const routes = {
   budget: async () => {
     const p = qs();
     if (await needSite('Budget', 'A budget is kept per site — choose a site.')) return;
+    if (isCapex(scopeOf().utility)) return capexPage();
     const b = await api(`budget?${clean({ ...Object.fromEntries(p), utility: utilOr() })}`);
     const T = b.totals;
     const V = b.volumeTotals || { unit: 'MWh', effects: {} };
@@ -468,6 +477,9 @@ const routes = {
   },
 
   recommendations: async () => {
+    // Advice moved onto each page (Offers, Budget, Invoices, Renewals, Suppliers, a contract).
+    location.replace(`#/offers?${qs()}`); return;
+    // eslint-disable-next-line no-unreachable
     const p = qs();
     if (await needSite('Procurement advice', 'Advice is worked out per site — choose a site.')) return;
     const r = await api(`recommendations?${clean({ ...Object.fromEntries(p), utility: utilOr() })}`);
@@ -575,6 +587,122 @@ const routes = {
     }
   },
 };
+
+// ── Works & equipment: quotes and investment budget ──
+const canBuy = () => (me?.roles || []).some((r) => r === 'procurement' || r === 'admin');
+const canBudget = () => (me?.roles || []).some((r) => r === 'procurement' || r === 'finance' || r === 'admin');
+function clauseTable(list) {
+  if (!list?.length) return '<p class="muted">No clauses were found in this document.</p>';
+  return `<p class="muted">Every clause the reader found, scored 0–10 for exposure from the customer's side, highest first.</p>
+    <div class="wrap"><table><tr><th>Clause</th><th>Article</th><th>Value</th><th>Exposure</th><th>Why it matters</th><th>What to ask</th></tr>
+    ${list.map((cl) => `<tr><td><b>${esc(cl.label)}</b><div class="muted small">${esc(cl.summary || '')}</div>${cl.excerpt ? `<details class="excerpt"><summary>Text</summary><blockquote>${esc(cl.excerpt)}</blockquote></details>` : ''}</td>
+      <td>${esc(cl.article || '—')}</td><td>${esc(cl.value || '—')}</td>
+      <td><span class="score ${cl.severity}"><span class="bar"><i style="width:${cl.score * 10}%"></i></span><b>${cl.score}</b></span></td>
+      <td>${esc(cl.why)}</td><td>${esc(cl.ask)}</td></tr>`).join('')}</table></div>`;
+}
+const riskList = (r) => `<ul>${(r.factors || []).map((f) => `<li><b>+${f.points}</b> ${esc(f.reason)}</li>`).join('') || '<li class="muted">Nothing stands out.</li>'}</ul>`;
+function quoteReview(q, d) {
+  const cmp = `#/offers?${clean({ site: d.SiteId || '', utility: q.area })}`;
+  return `<h2>Risk ${pill(`${q.risk.level} ${q.risk.score}`, q.risk.level)} ${pill(q.status, q.status === 'accepted' ? 'low' : '')}</h2>
+    ${riskList(q.risk)}
+    <p><a href="${cmp}">Compare with the other ${esc(utilLabel(q.area))} quotes for this site →</a>
+      ${canBuy() ? ` · ${q.status === 'accepted' ? `<button class="ghost" data-quote="${q.type}/${q.id}/reopen">Undo accept</button>` : `<button data-quote="${q.type}/${q.id}/accept">Accept this quote</button> <button class="ghost" data-quote="${q.type}/${q.id}/decline">Decline</button>`}` : ''}</p>
+    <h2>Clause review</h2>${clauseTable(q.risk.clauseRisks)}`;
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-quote]'); if (!b) return;
+  const [type, id, action] = b.dataset.quote.split('/');
+  if (action === 'accept' && !confirm('Accept this quote? It counts as committed in the investment budget.')) return;
+  await api(`quotes/${type}/${id}/${action}`, { method: 'POST' }); render();
+});
+
+async function quotesPage() {
+  const p = qs(); const area = scopeOf().utility;
+  const r = await api(`quotes/compare?${clean({ ...Object.fromEntries(p), utility: area })}`);
+  const label = utilLabel(area);
+  const per = r.basis === 'perKw' ? '€/kW' : r.basis === 'perKwh' ? '€/kWh' : null;
+  const perOf = (o) => (r.basis === 'perKw' ? o.perKw : r.basis === 'perKwh' ? o.perKwh : null);
+  const budgetHref = link('budget', { year: r.year });
+  view.innerHTML = `<h1>Quote comparison — ${esc(label)}</h1>
+    <p class="muted">Quotes for this site compared on price${per ? ` per ${per.slice(2)} (they differ in size)` : ''} and on what their terms leave at your risk: advance payment, warranty, delivery commitment, price revision and every clause. ${r.budget != null ? `Investment budget ${r.year}: <b>${eur(r.budget)}</b> (<a href="${budgetHref}">budget</a>).` : `No investment budget set yet — <a href="${budgetHref}">set one</a> to see each quote against it.`}</p>
+    <form class="filters"><label>Weight price<input type="number" step="0.05" min="0" max="1" name="wPrice" value="${p.get('wPrice') || r.weights.price}" style="width:80px"></label><span class="muted small">risk weighs the rest</span></form>
+    ${r.rows.length ? `<div class="row">
+      ${r.best ? `<div class="card best"><b>Best overall: ${esc(r.best.supplier)}</b><br>${esc(r.best.why)}</div>` : ''}
+      ${r.cheapest ? `<div class="card worst"><b>Cheapest: ${esc(r.cheapest.supplier)}</b><br>${esc(r.cheapest.why)}</div>` : ''}
+      <div class="card"><b>Spread</b><br>${eur(r.spread)} between the cheapest and the dearest quote</div></div>
+    <h2>Ranking</h2><div class="wrap"><table><tr><th>Supplier</th><th>Quoted</th><th class="n">Total excl. VAT</th>${per ? `<th class="n">${per}</th>` : ''}<th class="n">vs budget</th><th class="n">At order</th><th class="n">Warranty</th><th>${area === 'installation_works' ? 'Start' : 'Delivery'}</th><th>Risk</th><th class="n">Score</th></tr>
+    ${r.rows.map((o) => `<tr><td><a href="#/document?id=${o.DocumentId}">${esc(o.supplier || '?')}</a> ${o.status === 'accepted' ? pill('accepted', 'low') : ''}${o.expired ? pill('expired', 'muted') : ''}</td><td>${esc(o.quotedAt || '')}</td>
+      <td class="n">${eur(o.total)}</td>${per ? `<td class="n">${eur(perOf(o))}</td>` : ''}
+      <td class="n">${o.vsBudget == null ? '—' : pill(`${o.vsBudget > 0 ? '+' : ''}${eur(o.vsBudget)}`, o.vsBudget > 0 ? 'high' : 'low')}</td>
+      <td class="n">${o.advancePct != null ? `${o.advancePct}%` : '—'}</td><td class="n">${o.warrantyMonths ? `${o.warrantyMonths} mo` : '—'}</td><td>${esc(o.deliveryDate || o.startDate || '—')}</td>
+      <td>${pill(`${o.risk.level} ${o.risk.score}`, o.risk.level)}</td><td class="n"><b>${o.total_score}</b></td></tr>`).join('')}</table></div>
+    <h2>Why the risk differs</h2>
+    <div class="grid quote-risks">${r.rows.map((o) => `<div class="card"><b>${esc(o.supplier || '?')}</b> ${pill(`${o.risk.level} ${o.risk.score}`, o.risk.level)}${riskList({ factors: o.risk.factors.slice(0, 4) })}<a href="#/document?id=${o.DocumentId}">Clause review →</a></div>`).join('')}</div>`
+    : `<div class="card empty">No ${esc(label.toLowerCase())} quotes for this site yet. Drop one in the customer's folder and it appears here.</div>`}`;
+  bindFilters();
+}
+
+async function capexPage() {
+  const p = qs(); const area = scopeOf().utility;
+  const b = await api(`capex?${clean({ ...Object.fromEntries(p), utility: area })}`);
+  const label = utilLabel(area);
+  const years = [...new Set([...b.years, b.year, new Date().getFullYear(), new Date().getFullYear() + 1])].sort();
+  const quotesHref = link('offers');
+  view.innerHTML = `<h1>Investment budget — ${esc(b.site || '')} ${esc(label)} ${b.year}</h1>
+    <p class="muted">One amount for the year, set against the quotes received, the quote you accept and what is invoiced.</p>
+    <form class="filters"><label>Year<select name="year">${years.map((y) => `<option ${y === b.year ? 'selected' : ''}>${y}</option>`).join('')}</select></label></form>
+    ${b.budget == null ? `<div class="card empty">No investment budget for ${esc(label.toLowerCase())} in ${b.year} yet.${canBudget() ? ' Set it below.' : ''}</div>` : ''}
+    <div class="grid">${kpi(eur(b.budget), 'budget')}${kpi(eur(b.quotes.lowest), 'lowest quote')}${kpi(eur(b.quotes.highest), 'highest quote')}${kpi(eur(b.committed || null), 'accepted')}${kpi(eur(b.invoiced || null), 'invoiced')}${kpi(eur(b.remaining), b.remainingBasis === 'accepted' ? 'left after the accepted quote' : b.remainingBasis === 'cheapest' ? 'left after the cheapest quote' : 'left')}</div>
+    ${b.rows.length ? `<div class="card"><canvas id="capex"></canvas></div>
+    <h2>Quotes against the budget</h2><div class="wrap"><table><tr><th>Supplier</th><th class="n">Total excl. VAT</th><th class="n">vs budget</th><th>Risk</th><th>Status</th><th></th></tr>
+    ${b.rows.map((o) => `<tr><td><a href="#/document?id=${o.DocumentId}">${esc(o.supplier || '?')}</a></td><td class="n">${eur(o.total)}</td>
+      <td class="n">${o.vsBudget == null ? '—' : pill(`${o.vsBudget > 0 ? '+' : ''}${eur(o.vsBudget)}`, o.vsBudget > 0 ? 'high' : 'low')}</td><td>${pill(`${o.risk.level} ${o.risk.score}`, o.risk.level)}</td>
+      <td>${pill(o.status, o.status === 'accepted' ? 'low' : '')}</td><td class="n">${canBuy() && o.status !== 'accepted' ? `<button class="ghost" data-quote="${o.type}/${o.id}/accept">Accept</button>` : ''}</td></tr>`).join('')}</table></div>
+    <p><a href="${quotesHref}">Compare these quotes on price, terms and risk →</a></p>`
+    : `<p class="muted">No quotes yet for this site. They appear here as soon as one is read.</p>`}
+    ${b.invoices.length ? `<h2>Invoiced</h2><div class="wrap"><table><tr><th>Invoice</th><th>Supplier</th><th>Date</th><th class="n">Amount excl. VAT</th></tr>${b.invoices.map((i) => `<tr><td><a href="#/invoice?id=${i.id}">${esc(i.number || i.id)}</a></td><td>${esc(i.supplier || '')}</td><td>${esc(i.issuedAt || '')}</td><td class="n">${eur(i.total)}</td></tr>`).join('')}</table></div>` : ''}
+    ${canBudget() ? `<h2>Set the budget</h2><form id="capexForm" class="toolbar"><label>${esc(label)} budget ${b.year} (excl. VAT) <input name="amount" type="number" min="0" step="100" value="${b.budget ?? ''}" style="width:9em" required></label> <label>Note <input name="note" value="${esc(b.note || '')}" style="width:18em"></label> <button>Save</button> <span class="muted" id="capexSaved"></span></form>` : ''}`;
+  bindFilters();
+  const site = Number(scopeOf().site);
+  const f = $('#capexForm');
+  if (f) f.onsubmit = async (e) => { e.preventDefault();
+    try { await api('capex', { method: 'PUT', body: JSON.stringify({ siteId: site, area, year: b.year, amount: Number(f.amount.value), note: f.note.value }) }); render(); }
+    catch (err) { $('#capexSaved').textContent = err.message; } };
+  if (b.rows.length) chart('capex', { type: 'bar', data: { labels: b.rows.map((o) => o.supplier || '?'), datasets: [
+    { label: 'Quote (excl. VAT)', data: b.rows.map((o) => o.total) },
+    ...(b.budget != null ? [{ type: 'line', label: 'Budget', data: b.rows.map(() => b.budget), pointRadius: 0, borderDash: [6, 4] }] : []),
+  ] }, options: { scales: { y: { beginAtZero: true, title: { display: true, text: '€' } } } } });
+}
+
+// ── Advice on each page: what to do next here, and what it is based on ──
+const ADVICE_PAGES = { offers: 'offers', contract: 'contract', budget: 'budget', invoices: 'invoices', renewals: 'renewals', suppliers: 'suppliers' };
+const INTEL = { market: 'Market prices', site: 'EMS site data', supplier: 'Supplier record', contract: 'Contract terms', offers: 'Offers & quotes', budget: 'Budget', invoices: 'Invoice checks' };
+let adviceOpen = true;
+try { adviceOpen = localStorage.getItem('fp.adviceOpen') !== '0'; } catch { /* default open */ }
+async function addAdvice(name) {
+  const topic = ADVICE_PAGES[name];
+  const h1 = view.querySelector('h1');
+  if (!topic || !h1) return;
+  const p = qs();
+  if (['offers', 'budget'].includes(topic) && !p.get('site')) return;
+  const sec = document.createElement('section');
+  sec.className = 'advice'; sec.setAttribute('aria-label', 'Advice');
+  sec.innerHTML = '<p class="muted small">Working out advice…</p>';
+  let at = h1; while (at.nextElementSibling && at.nextElementSibling.matches('p.muted, p.small')) at = at.nextElementSibling;
+  at.after(sec);
+  let items;
+  try { items = await api(`advice/${topic}?${clean({ ...Object.fromEntries(p), ...(topic === 'contract' ? { id: p.get('id') } : {}) })}`); }
+  catch { sec.remove(); return; }
+  if (!document.body.contains(sec)) return;
+  if (!items.length) { sec.remove(); return; }
+  const used = [...new Set(items.flatMap((x) => x.intel || []))];
+  sec.innerHTML = `<details ${adviceOpen ? 'open' : ''}><summary><svg aria-hidden="true"><use href="#i-advice"/></svg><b>Advice</b> <span class="count">${items.length}</span>
+      <span class="muted small">based on ${used.map((k) => INTEL[k] || k).join(' · ')}</span></summary>
+    <ol>${items.map((x) => `<li class="adv adv-${x.priority}"><span class="pill ${x.priority === 'high' ? 'high' : x.priority === 'medium' ? 'medium' : 'low'}">${x.priority}</span>
+      <div><b>${esc(x.title)}</b>${x.href ? ` <a href="${esc(x.href)}">open →</a>` : ''}<p>${esc(x.why)}</p>
+      <span class="intel">${(x.intel || []).map((k) => `<span>${esc(INTEL[k] || k)}</span>`).join('')}</span></div></li>`).join('')}</ol></details>`;
+  sec.querySelector('details').addEventListener('toggle', (e) => { adviceOpen = e.target.open; try { localStorage.setItem('fp.adviceOpen', adviceOpen ? '1' : '0'); } catch { /* per session only */ } });
+}
 
 // ── Settings → Deadlines & renewals ──
 function deadlineBlock(s, isAdmin) {
@@ -852,6 +980,7 @@ async function render() {
   try {
     await drawScope();
     await (routes[name] || routes[''])();
+    addAdvice(name);
     const n = await api('notifications'); $('#unread').textContent = n.filter((x) => !x.readAt).length || '';
   } catch (e) { if (e.message !== 'unauthenticated') view.innerHTML = `<p class="failed">${esc(e.message)}</p>`; }
 }

@@ -159,7 +159,7 @@ export const WorksQuote = sequelize.define('WorksQuote', {
   emsSubcontractorId: INTEGER, // null = firm not (yet) in the EMS register
   reference: STRING(120), quotedAt: DATEONLY, validUntil: DATEONLY, startDate: DATEONLY, durationDays: INTEGER,
   scope: TEXT, siteAddress: STRING(300), lines: JSONT,
-  totalExclVat: m('totalExclVat'), vatRate: FLOAT, paymentTerms: STRING(200), warrantyMonths: INTEGER,
+  totalExclVat: m('totalExclVat'), vatRate: FLOAT, paymentTerms: STRING(200), warrantyMonths: INTEGER, clauses: JSONT,
   status: { type: ENUM('received', 'accepted', 'declined', 'expired'), defaultValue: 'received' },
 });
 
@@ -170,7 +170,7 @@ export const EquipmentQuote = sequelize.define('EquipmentQuote', {
   supplier: STRING(200), vatNumber: STRING(40),
   reference: STRING(120), quotedAt: DATEONLY, validUntil: DATEONLY, deliveryDate: DATEONLY,
   includesInstallation: BOOLEAN, items: JSONT,
-  totalExclVat: m('totalExclVat'), vatRate: FLOAT, paymentTerms: STRING(200), warrantyMonths: INTEGER,
+  totalExclVat: m('totalExclVat'), vatRate: FLOAT, paymentTerms: STRING(200), warrantyMonths: INTEGER, clauses: JSONT,
   status: { type: ENUM('received', 'accepted', 'declined', 'expired'), defaultValue: 'received' },
 });
 
@@ -204,6 +204,12 @@ export const WatchFolder = sequelize.define('WatchFolder', {
   lastResult: JSONT,
 });
 
+/** Investment budget per site × area (works, or an equipment kind) × year: one amount, not monthly. */
+export const CapexBudget = sequelize.define('CapexBudget', {
+  id, area: { type: STRING(40), allowNull: false }, year: { type: INTEGER, allowNull: false },
+  amount: m('amount'), note: STRING(300),
+}, { indexes: [{ name: 'capex_site_area_year_uq', unique: true, fields: ['SiteId', 'area', 'year'] }] });
+
 /** App-wide settings as key → JSON value (Settings → Deadlines & renewals, …). */
 export const AppSetting = sequelize.define('AppSetting', {
   id, key: { type: STRING(80), unique: true, allowNull: false }, value: JSONT,
@@ -231,6 +237,7 @@ Asset.belongsTo(Contract, { as: 'guarantee' });
 WatchFolder.belongsTo(Customer); WatchFolder.belongsTo(Site);
 WorksQuote.belongsTo(Site); WorksQuote.belongsTo(Document); Site.hasMany(WorksQuote);
 EquipmentQuote.belongsTo(Site); EquipmentQuote.belongsTo(Document); Site.hasMany(EquipmentQuote);
+CapexBudget.belongsTo(Site); Site.hasMany(CapexBudget);
 
 /**
  * Additive migration: sync() creates missing TABLES but never a new column on an

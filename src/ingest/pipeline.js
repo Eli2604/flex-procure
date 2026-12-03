@@ -164,7 +164,7 @@ async function persistTyped(doc, x, site) {
         ...base, subcontractor: w.subcontractor, vatNumber: w.vatNumber, emsSubcontractorId: known?.id ?? null,
         reference: w.quoteReference, quotedAt: w.quotedAt, validUntil: w.validUntil, startDate: w.startDate, durationDays: w.durationDays,
         scope: w.scope, siteAddress: w.siteAddress, lines: w.lines, totalExclVat: w.totalExclVat, vatRate: w.vatRate,
-        paymentTerms: w.paymentTerms, warrantyMonths: w.warrantyMonths,
+        paymentTerms: w.paymentTerms, warrantyMonths: w.warrantyMonths, clauses: w.clauses || [],
       });
     }
     case 'equipment_quote': {
@@ -173,7 +173,7 @@ async function persistTyped(doc, x, site) {
       return EquipmentQuote.create({
         ...base, kind: x.industry, supplier: q.supplier, vatNumber: q.vatNumber, reference: q.quoteReference, quotedAt: q.quotedAt,
         validUntil: q.validUntil, deliveryDate: q.deliveryDate, includesInstallation: q.includesInstallation, items: q.items,
-        totalExclVat: q.totalExclVat, vatRate: q.vatRate, paymentTerms: q.paymentTerms, warrantyMonths: q.warrantyMonths,
+        totalExclVat: q.totalExclVat, vatRate: q.vatRate, paymentTerms: q.paymentTerms, warrantyMonths: q.warrantyMonths, clauses: q.clauses || [],
       });
     }
     case 'receipt':

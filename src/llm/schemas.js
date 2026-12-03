@@ -34,7 +34,10 @@ export const CLAUSE_TYPES = [
   'termination_for_convenience', 'early_termination_fee', 'unilateral_price_change', 'indexation', 'price_cap_floor',
   'liability_cap', 'uncapped_liability', 'penalty', 'payment_terms', 'security_deposit', 'change_of_control',
   'anti_assignment', 'governing_law', 'dispute_resolution', 'force_majeure', 'confidentiality', 'audit_rights',
-  'most_favored_nation', 'non_compete', 'data_protection', 'other',
+  'most_favored_nation', 'non_compete', 'data_protection',
+  // Works and equipment quotes
+  'advance_payment', 'warranty', 'delivery_commitment', 'price_revision',
+  'other',
 ];
 
 const money = z.number().nullable();
@@ -58,6 +61,14 @@ export const PriceComponent = z.object({
   volumeShare: z.number().nullable().describe('0..1 share of volume priced by this component, if split'),
   formula: z.string().nullable().describe('The formula verbatim'),
 });
+
+const Clauses = z.array(z.object({
+  type: z.enum(CLAUSE_TYPES),
+  article: z.string().nullable().describe('Article / section number as printed, e.g. "Art. 7.2"'),
+  excerpt: z.string().describe('Verbatim text of the clause, at most ~400 characters'),
+  summary: z.string().describe('One plain sentence: what it obliges or allows'),
+  value: z.string().nullable().describe('The key parameter if any: "±15%", "3 months", "EUR 5000", "2 years"'),
+})).describe('Every clause of commercial or legal consequence, one entry each; do not merge different clauses');
 
 const ContractTerms = z.object({
   reference: z.string().nullable(),
@@ -90,13 +101,7 @@ const ContractTerms = z.object({
   slaTerms: z.string().nullable(),
   keyTerms: z.array(z.string()).describe('Other notable T&Cs in one line each'),
   otherObligations: z.array(z.object({ description: z.string(), dueDate: date })),
-  clauses: z.array(z.object({
-    type: z.enum(CLAUSE_TYPES),
-    article: z.string().nullable().describe('Article / section number as printed, e.g. "Art. 7.2"'),
-    excerpt: z.string().describe('Verbatim text of the clause, at most ~400 characters'),
-    summary: z.string().describe('One plain sentence: what it obliges or allows'),
-    value: z.string().nullable().describe('The key parameter if any: "±15%", "3 months", "EUR 5000", "2 years"'),
-  })).describe('Every clause of commercial or legal consequence, one entry each; do not merge different clauses'),
+  clauses: Clauses,
 });
 
 const InvoiceLine = z.object({
@@ -183,6 +188,7 @@ const Works = z.object({
   vatRate: z.number().nullable(),
   paymentTerms: z.string().nullable(),
   warrantyMonths: z.number().nullable(),
+  clauses: Clauses,
 });
 
 /** Quote or order for equipment bought for a site: PV panels, inverters, a CHP (WKK) unit, batteries, heat pumps, chargers. */
@@ -204,6 +210,7 @@ const Equipment = z.object({
   vatRate: z.number().nullable(),
   paymentTerms: z.string().nullable(),
   warrantyMonths: z.number().nullable(),
+  clauses: Clauses,
 });
 
 /**

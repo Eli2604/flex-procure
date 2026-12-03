@@ -4,7 +4,7 @@
 // notifications all run exactly as in production. Run inside the demo web container:
 //   docker exec -i flex-procure-demo-procure-1 node tools/demo/seed.mjs
 // Refuses to run unless EMS_MCP_TOKEN is the demo token, so it can't land in a real install.
-import { initDb, Customer, Site, BudgetLine, Document, sequelize } from '../../src/db/models.js';
+import { initDb, Customer, Site, BudgetLine, CapexBudget, Document, sequelize } from '../../src/db/models.js';
 import { ingest } from '../../src/ingest/pipeline.js';
 import { syncSites } from '../../src/jobs/worker.js';
 import { DocumentExtraction } from '../../src/llm/schemas.js';
@@ -108,7 +108,12 @@ add(dekade, 'Zonnewerk - offerte PV 120 kWp.pdf', {
     scope: '120 kWp rooftop PV on the brewhouse: panels, two 50 kW inverters, cabling and AREI inspection.', siteAddress: 'Kaaistraat 3, 2000 Antwerpen', startDate: '2027-03-15', durationDays: 12,
     lines: [{ description: 'PV-panelen 300 × 400 Wp', quantity: 300, unit: 'pcs', unitPrice: 165, amount: 49500 }, { description: 'Omvormers 2 × 50 kW', quantity: 2, unit: 'pcs', unitPrice: 6800, amount: 13600 },
       { description: 'Montagestructuur en bekabeling', quantity: 1, unit: 'lot', unitPrice: 21400, amount: 21400 }, { description: 'Installatie, keuring AREI', quantity: 1, unit: 'lot', unitPrice: 12000, amount: 12000 }],
-    totalExclVat: 96500, vatRate: 21, paymentTerms: '30% at order, 70% at commissioning', warrantyMonths: 120 },
+    totalExclVat: 96500, vatRate: 21, paymentTerms: '30% at order, 70% at commissioning', warrantyMonths: 120,
+    clauses: [
+      clause('advance_payment', 'Art. 4', '30% van het totaalbedrag bij bestelling, saldo bij indienststelling en AREI-keuring.', '30% at order, the rest after commissioning and inspection.', '30%'),
+      clause('warranty', 'Art. 7', 'Productgarantie panelen 25 jaar, omvormers 10 jaar, installatie 10 jaar.', 'Ten years on the installation and inverters, 25 on the panels.', '10 years'),
+      clause('delivery_commitment', 'Art. 5', 'Start werken 15/03/2027; bij vertraging door de installateur een boete van 0,5% per week, max. 5%.', 'Firm start date with a delay penalty of 0.5% a week.', '0.5%/week'),
+    ] },
 });
 add(dekade, 'Kraftwerk Systems - offerte WKK 200 kWe.pdf', {
   docType: 'equipment_quote', industry: 'chp', title: 'Kraftwerk Systems CHP unit 200 kWe', documentDate: '2026-11-26', siteHints: [EAN.brewhouse, 'Kaaistraat 3, Antwerpen'],
@@ -120,7 +125,62 @@ add(dekade, 'Kraftwerk Systems - offerte WKK 200 kWe.pdf', {
       { description: 'Buffervat 10 m³', brand: null, model: null, quantity: 1, unit: 'pcs', unitPrice: 14500, amount: 14500, ratedKw: null, capacityKwh: null },
       { description: 'Plaatsing, aansluiting en indienststelling', brand: null, model: null, quantity: 1, unit: 'lot', unitPrice: 26000, amount: 26000, ratedKw: null, capacityKwh: null },
     ],
-    totalExclVat: 208500, vatRate: 21, paymentTerms: '40% at order, 60% at commissioning', warrantyMonths: 24 },
+    totalExclVat: 208500, vatRate: 21, paymentTerms: '40% at order, 60% at commissioning', warrantyMonths: 24,
+    clauses: [
+      clause('advance_payment', 'Art. 3', '40% bij bestelling, 60% na indienststelling.', '40% at order, 60% after commissioning.', '40%'),
+      clause('warranty', 'Art. 9', 'Garantie 24 maanden op onderdelen en werkuren vanaf indienststelling.', 'Two years on parts and labour.', '24 months'),
+      clause('delivery_commitment', 'Art. 6', 'Levering week 20/2027. Bij laattijdige levering: 0,5% per begonnen week, beperkt tot 7,5%.', 'Delivery week 20 of 2027 with a delay penalty.', '0.5%/week'),
+      clause('liability_cap', 'Art. 12', 'Aansprakelijkheid beperkt tot het bedrag van de bestelling.', 'Liability capped at the order value.', 'order value'),
+    ] },
+});
+add(dekade, 'ThermoGen - offerte WKK 200 kWe.pdf', {
+  docType: 'equipment_quote', industry: 'chp', title: 'ThermoGen CHP unit 200 kWe', documentDate: '2026-11-29', siteHints: [EAN.brewhouse, 'Kaaistraat 3, Antwerpen'],
+  summary: 'Lower-priced 200 kWe CHP unit; placement quoted separately, half paid at order, price subject to revision.',
+  equipment: { supplier: 'ThermoGen BV', vatNumber: 'NL8123.45.678.B01', quoteReference: 'TG-2611-88', quotedAt: '2026-11-29', validUntil: '2027-01-15', deliveryDate: null,
+    includesInstallation: false,
+    items: [
+      { description: 'WKK-module 200 kWe, gasmotor', brand: 'ThermoGen', model: 'TG 200', quantity: 1, unit: 'pcs', unitPrice: 158000, amount: 158000, ratedKw: 200, capacityKwh: null },
+      { description: 'Rookgaswarmtewisselaar', brand: null, model: null, quantity: 1, unit: 'pcs', unitPrice: 9500, amount: 9500, ratedKw: null, capacityKwh: null },
+    ],
+    totalExclVat: 167500, vatRate: 21, paymentTerms: '50% at order, 50% at delivery', warrantyMonths: 12,
+    clauses: [
+      clause('advance_payment', 'Art. 2', '50% bij bestelling, 50% bij levering.', 'Half paid at order, the rest at delivery — not at commissioning.', '50%'),
+      clause('price_revision', 'Art. 4', 'Prijzen onder voorbehoud van wijziging van grondstofprijzen en wisselkoersen tot op de leverdatum.', 'The price can still change with raw material prices and exchange rates until delivery.', null),
+      clause('delivery_commitment', 'Art. 5', 'Leveringstermijn indicatief, ca. 22 weken na bestelling.', 'Delivery time is indicative only; no delay penalty.', 'indicative'),
+      clause('warranty', 'Art. 8', 'Garantie 12 maanden op onderdelen, werkuren niet inbegrepen.', 'One year on parts only.', '12 months'),
+    ] },
+});
+add(dekade, 'Enerflex - offerte WKK 200 kWe met onderhoud.pdf', {
+  docType: 'equipment_quote', industry: 'chp', title: 'Enerflex CHP unit 200 kWe incl. 5-year service', documentDate: '2026-12-01', siteHints: [EAN.brewhouse, 'Kaaistraat 3, Antwerpen'],
+  summary: 'Turn-key 200 kWe CHP unit with five years of full maintenance and a guaranteed availability.',
+  equipment: { supplier: 'Enerflex Belgium NV', vatNumber: 'BE0999.555.666', quoteReference: 'EF-WKK-2026-117', quotedAt: '2026-12-01', validUntil: '2027-03-31', deliveryDate: '2027-04-30',
+    includesInstallation: true,
+    items: [
+      { description: 'WKK-unit 200 kWe met warmterecuperatie en geluidsomkasting', brand: 'Enerflex', model: 'EFX-200', quantity: 1, unit: 'pcs', unitPrice: 176000, amount: 176000, ratedKw: 200, capacityKwh: null },
+      { description: 'Buffervat 10 m³ en hydraulische koppeling', brand: null, model: null, quantity: 1, unit: 'lot', unitPrice: 17500, amount: 17500, ratedKw: null, capacityKwh: null },
+      { description: 'Plaatsing en indienststelling', brand: null, model: null, quantity: 1, unit: 'lot', unitPrice: 22000, amount: 22000, ratedKw: null, capacityKwh: null },
+      { description: 'Volledig onderhoud 5 jaar (all-in)', brand: null, model: null, quantity: 1, unit: 'lot', unitPrice: 15500, amount: 15500, ratedKw: null, capacityKwh: null },
+    ],
+    totalExclVat: 231000, vatRate: 21, paymentTerms: '20% at order against bank guarantee, 70% at commissioning, 10% after acceptance', warrantyMonths: 60,
+    clauses: [
+      clause('advance_payment', 'Art. 3', '20% bij bestelling tegen bankwaarborg, 70% bij indienststelling, 10% na voorlopige oplevering.', 'A 20% advance, covered by a bank guarantee.', '20%'),
+      clause('warranty', 'Art. 10', 'Volledige garantie 60 maanden, gekoppeld aan het onderhoudscontract; beschikbaarheid 95% gegarandeerd.', 'Five years full warranty and 95% guaranteed availability.', '60 months'),
+      clause('delivery_commitment', 'Art. 7', 'Indienststelling uiterlijk 30/04/2027; vertragingsboete 1% per week, max. 10%.', 'Firm commissioning date with a 1%-a-week delay penalty.', '1%/week'),
+    ] },
+});
+add(dekade, 'SolarBouw - offerte PV 120 kWp.pdf', {
+  docType: 'works_quote', industry: 'installation_works', title: 'SolarBouw PV installation 120 kWp', documentDate: '2026-11-24', siteHints: [EAN.brewhouse, 'Kaaistraat 3, Antwerpen'],
+  summary: 'Competing 120 kWp rooftop PV quote: cheaper, but most of it paid up front and a short installation warranty.',
+  works: { subcontractor: 'SolarBouw Comm.V.', vatNumber: 'BE0999.777.888', quoteReference: 'SB-24-1107', quotedAt: '2026-11-24', validUntil: '2026-12-24',
+    scope: '120 kWp rooftop PV: panels, one 100 kW inverter, mounting and cabling. Grid connection and AREI inspection by the customer.', siteAddress: 'Kaaistraat 3, 2000 Antwerpen', startDate: null, durationDays: 10,
+    lines: [{ description: 'PV-panelen 300 × 400 Wp', quantity: 300, unit: 'pcs', unitPrice: 150, amount: 45000 }, { description: 'Omvormer 100 kW', quantity: 1, unit: 'pcs', unitPrice: 11200, amount: 11200 },
+      { description: 'Montage en bekabeling', quantity: 1, unit: 'lot', unitPrice: 24300, amount: 24300 }],
+    totalExclVat: 80500, vatRate: 21, paymentTerms: '60% at order, 40% at completion', warrantyMonths: 24,
+    clauses: [
+      clause('advance_payment', 'Art. 2', '60% voorschot bij ondertekening, 40% bij einde werken.', 'Most of the price is paid before work starts.', '60%'),
+      clause('warranty', 'Art. 6', 'Garantie op de installatie: 2 jaar.', 'Two years on the installation.', '2 years'),
+      clause('delivery_commitment', 'Art. 4', 'Uitvoeringsdatum in onderling overleg, zonder vertragingsboete.', 'No start date and no delay penalty.', null),
+    ] },
 });
 add(dekade, 'Mail Voltara - wijziging vaste vergoeding.eml', {
   docType: 'correspondence', industry: 'electricity', confidence: 0.58, title: 'Voltara notice: fixed fee change', documentDate: '2026-11-24', siteHints: [EAN.brewhouse],
@@ -160,6 +220,10 @@ for (const d of docs) {
   }, { extractor: async () => ({ extraction, model: 'demo (canned extraction)' }) });
   console.log(`[seed] ${out.outcome.padEnd(9)} ${d.x.docType.padEnd(14)} ${d.fileName}`);
 }
+
+// ── investment budgets 2027 (brewhouse): a CHP unit and the PV extension ──
+await CapexBudget.create({ SiteId: brewhouse.id, area: 'chp', year: 2027, amount: 200000, note: 'WKK 200 kWe, board approval Oct 2026' });
+await CapexBudget.create({ SiteId: brewhouse.id, area: 'installation_works', year: 2027, amount: 90000, note: 'PV extension 120 kWp' });
 
 // ── budgets for 2026 (what finance planned: no growth, 115 €/MWh) ──
 for (const [s, price] of [[brewhouse, 115], [warehouse, 124]]) {

@@ -22,6 +22,8 @@ import { emsStatus } from '../ems/client.js';
 import { contractDates } from '../domain/obligations.js';
 import { deadlineSettings, saveDeadlineSettings } from '../services/settings.js';
 import { syncContractObligations, syncAllObligations } from '../services/deadlines.js';
+import * as quotes from '../services/quotes.js';
+import { adviceFor } from '../services/advice.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -147,6 +149,37 @@ export function createApp() {
   r.post('/api/contracts/:id/push-to-ems', requireRole('procurement'), wrap(async (req, res) => {
     const out = await pushToEms(Number(req.params.id), { by: req.user.email });
     res.status(out.ok ? 200 : 400).json(out);
+  }));
+
+  // ── advice per page: offers, contract (one offer/contract), budget, invoices, renewals, suppliers ──
+  r.get('/api/advice/:topic', wrap(async (req, res) => {
+    const items = await adviceFor(req.params.topic, { ...scopeOf(req), id: int(q(req, 'id')), year: int(q(req, 'year')) || null });
+    return items ? res.json(items) : res.status(404).end();
+  }));
+
+  // ── works & equipment quotes, investment budget ──
+  r.get('/api/quotes/compare', wrap(async (req, res) => {
+    const area = q(req, 'utility');
+    if (!quotes.isCapexArea(area)) return res.status(400).json({ error: 'utility must be works or an equipment kind' });
+    res.json(await quotes.quoteComparison({ siteId: int(q(req, 'site')), area, year: int(q(req, 'year')) || null,
+      weights: q(req, 'wPrice') ? { price: Number(q(req, 'wPrice')), risk: Number(q(req, 'wRisk') || 1 - Number(q(req, 'wPrice'))) } : undefined }));
+  }));
+  r.get('/api/quotes/by-document/:id', wrap(async (req, res) => { const x = await quotes.quoteForDocument(int(req.params.id)); return x ? res.json(x) : res.status(404).end(); }));
+  r.post('/api/quotes/:type/:id/:action', requireRole('procurement'), wrap(async (req, res) => {
+    const status = { accept: 'accepted', decline: 'declined', reopen: 'received' }[req.params.action];
+    if (!status || !['works', 'equipment'].includes(req.params.type)) return res.status(400).end();
+    const x = await quotes.setQuoteStatus(req.params.type, int(req.params.id), status);
+    return x ? res.json(x) : res.status(404).end();
+  }));
+  r.get('/api/capex', wrap(async (req, res) => {
+    const area = q(req, 'utility');
+    if (!quotes.isCapexArea(area)) return res.status(400).json({ error: 'utility must be works or an equipment kind' });
+    res.json(await quotes.capexBudget({ siteId: int(q(req, 'site')), area, year: int(q(req, 'year')) || null }));
+  }));
+  r.put('/api/capex', requireRole('finance', 'procurement'), wrap(async (req, res) => {
+    const { siteId, area, year, amount, note } = req.body || {};
+    if (!quotes.isCapexArea(area) || !int(siteId) || !int(year) || !(Number(amount) >= 0)) return res.status(400).json({ error: 'site, area, year and a non-negative amount are required' });
+    res.json(await quotes.setCapexBudget({ siteId: int(siteId), area, year: int(year), amount: Number(amount), note }));
   }));
 
   // ── budget ──

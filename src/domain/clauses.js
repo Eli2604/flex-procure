@@ -14,6 +14,7 @@ export const CLAUSE_LABEL = {
   payment_terms: 'Payment terms', security_deposit: 'Security deposit / guarantee', change_of_control: 'Change of control',
   anti_assignment: 'Assignment restriction', governing_law: 'Governing law', dispute_resolution: 'Dispute resolution',
   force_majeure: 'Force majeure', confidentiality: 'Confidentiality', audit_rights: 'Audit rights',
+  advance_payment: 'Advance payment', warranty: 'Warranty', delivery_commitment: 'Delivery date / delay', price_revision: 'Price revision before delivery',
   most_favored_nation: 'Most-favoured customer', non_compete: 'Non-compete', data_protection: 'Data protection', other: 'Other clause',
 };
 
@@ -64,6 +65,14 @@ const RULES = {
   most_favored_nation: [1, 'You get terms at least as good as other customers — in your favour.', 'Keep it.'],
   non_compete: [7, 'You may not engage in competing activity (e.g. selling energy or flexibility yourself).', 'Remove, or limit narrowly in scope and time.'],
   data_protection: [2, 'How metering and personal data are processed.', 'Check that metering data may be shared with your EMS.'],
+  // Works and equipment quotes
+  advance_payment: [6, 'Money paid before delivery is at risk if the supplier fails, and it removes your leverage over the result.', 'Limit the advance to 10–20 %, against a bank guarantee; pay the balance at commissioning and acceptance.',
+    (c) => { const p = pct(c.value || c.excerpt); return p == null ? 6 : p >= 50 ? 9 : p >= 30 ? 7 : p >= 10 ? 5 : 3; }],
+  warranty: [5, 'Defects after the warranty are at your cost; equipment meant to run 15–20 years with a short warranty shifts that risk to you.', 'Ask for 5 years on parts and labour, and a performance guarantee (output, efficiency) where it applies.',
+    (c) => { const d = days(c.value || c.excerpt); if (d == null) return 5; const m = d / 30; return m < 12 ? 8 : m < 24 ? 6 : m < 60 ? 4 : 2; }],
+  delivery_commitment: [5, 'Without a firm date and a delay penalty, a late delivery costs you the savings the investment was for.', 'Ask for a firm date with a delay penalty (e.g. 0.5 % per week, capped at 10 %).',
+    (c) => (/indicati|zonder garantie|sans garantie|without (any )?(guarantee|commitment)|no (delay )?penalt|without (a )?(delay )?penalt|(geen|zonder) (vertragings)?boete|sans p[ée]nalit|onder voorbehoud/i.test(`${c.value || ''} ${c.excerpt || ''}`) ? 8 : /boete|penalt|pénalit/i.test(c.excerpt || '') ? 2 : 4)],
+  price_revision: [7, 'The price can still rise before delivery (materials, exchange rates): the quote is not a fixed price.', 'Ask for a fixed price until delivery, or a cap on any revision and the right to cancel above it.'],
   other: [3, 'A clause that does not fit the standard list — read it.', 'Review with procurement or legal.'],
 };
 

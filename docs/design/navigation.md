@@ -23,7 +23,7 @@ utilities into a small filter in the page header.
 ## What B means for the app
 
 - **Sidebar:** only the pages (Overview, Documents, Offers, Budget, Invoices, Renewals,
-  Suppliers, Advice), plus Notifications and Settings. No site list, no utility section.
+  Suppliers), plus Notifications and Settings. No site list, no utility section.
 - **Top right:** the avatar of the current customer. "All customers" shows a combined avatar.
 - **Account card:**
   - the current customer and site;
@@ -37,6 +37,20 @@ utilities into a small filter in the page header.
   the current customer or site has documents for, with counts.
 - **Unchanged:** the scope stays in the link (`?customer=`, `?site=`, `&utility=`) and is
   remembered per browser.
+
+## Later changes (3 December 2026)
+
+- **Advice moved onto each page.** There is no separate Advice page any more. Offers, a
+  single offer or contract, Budget, Invoices, Renewals and Suppliers each open with an
+  "Advice" panel about that page. Each item names what it is based on: market prices, EMS
+  site data, the supplier's record, contract terms, offers and quotes, budget or invoice
+  checks. Old links to the Advice page open Offers.
+- **Works and equipment.** With Works or an equipment kind (solar, CHP, batteries, heat
+  pumps, EV charging) in the header filter:
+  - Offers becomes a **quote comparison**: price per kW or kWh, against the budget, and the
+    risk in the terms (advance payment, warranty, delivery, price revision, every clause).
+  - Budget becomes an **investment budget**: one amount per year, against the quotes, the
+    accepted quote and what is invoiced.
 
 ## Trade-off accepted
 

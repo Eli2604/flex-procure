@@ -41,7 +41,8 @@ export function marketSnapshot(spot, forwards) {
   const daily = Object.keys(byDay).sort().map((k) => byDay[k].reduce((x, y) => x + y, 0) / byDay[k].length);
   const rets = daily.slice(1).map((v, i) => (daily[i] > 0 && v > 0 ? Math.log(v / daily[i]) : null)).filter((x) => x != null);
   const mean = rets.reduce((x, y) => x + y, 0) / (rets.length || 1);
-  const volatility = rets.length > 5 ? Math.sqrt(rets.reduce((s, r) => s + (r - mean) ** 2, 0) / (rets.length - 1)) * Math.sqrt(365) : null;
+  const dailyVolatility = rets.length > 5 ? Math.sqrt(rets.reduce((s, r) => s + (r - mean) ** 2, 0) / (rets.length - 1)) : null;
+  const volatility = dailyVolatility == null ? null : dailyVolatility * Math.sqrt(365);
 
   const byProduct = {};
   for (const r of forwards) if (/^CAL-\d{2}/i.test(r.productName) && /BL|BASE/i.test(r.productName)) (byProduct[r.productName] ??= []).push(r);
@@ -55,7 +56,7 @@ export function marketSnapshot(spot, forwards) {
   return {
     indices: { EPEX_DA: avg, BELPEX: avg, ...(curve[0] ? { ENDEX_CAL: curve[0].price } : {}) },
     forwardCurve: curve.map(({ product, price, tradeDate }) => ({ product, price, tradeDate })),
-    volatility, trend30dPct, samples: prices.length,
+    volatility, dailyVolatility, trend30dPct, samples: prices.length,
   };
 }
 
