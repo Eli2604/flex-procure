@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FleX Procure Navigation</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one column of proposals; each is a live mock of the app frame, then its trade-offs. */
+:root{
+  --page:#F3F6FB; --surface:#FFFFFF; --ink:#0E1A33; --muted:#5B6884; --line:#DCE3EE;
+  --navy:#0B1740; --navy-2:#13235A; --navy-ink:#E8EEFA; --navy-muted:#93A3C6;
+  --teal:#13B8A0; --teal-strong:#0B8F7D; --teal-soft:#DDF6F1; --warn:#B4560F; --warn-soft:#FDEBDC; --bad:#C0283D; --bad-soft:#FBE3E7;
+  --shadow:0 18px 50px rgba(11,23,64,.18);
+  --display:'Sora',system-ui,sans-serif; --body:'Hanken Grotesk',system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --page:#0A1020; --surface:#121B30; --ink:#E6ECF7; --muted:#9AA8C4; --line:#24324F;
+  --navy:#070E24; --navy-2:#111D44; --teal-soft:#123A38; --warn-soft:#3A2614; --bad-soft:#3B1720; --shadow:0 18px 50px rgba(0,0,0,.5); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --page:#0A1020; --surface:#121B30; --ink:#E6ECF7; --muted:#9AA8C4; --line:#24324F;
+  --navy:#070E24; --navy-2:#111D44; --teal-soft:#123A38; --warn-soft:#3A2614; --bad-soft:#3B1720; --shadow:0 18px 50px rgba(0,0,0,.5); color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--page);color:var(--ink);font:16px/1.55 var(--body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:40px 64px}
+.wrap{max-width:1180px;margin:0 auto;display:grid;gap:56px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(28px,4vw,40px)}
+h2{font-size:24px}
+h3{font-size:15px}
+.lede{max-width:68ch;color:var(--muted);margin:10px 0 0}
+.eyebrow{font:600 12px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--teal-strong)}
+.intro{display:grid;gap:14px}
+.principles{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:8px}
+.principles div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
+.principles b{display:block;font-family:var(--display);font-size:14px;margin-bottom:2px}
+.principles span{color:var(--muted);font-size:14px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--page);padding:10px 0}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:21;background:var(--page)}
+.tabs a{font:600 14px var(--body);color:var(--ink);text-decoration:none;border:1px solid var(--line);background:var(--surface);padding:8px 14px;border-radius:999px}
+.tabs a:hover,.tabs a:focus-visible{border-color:var(--teal);outline:none}
+section.prop{display:grid;gap:18px;scroll-margin-top:70px}
+.prop-head{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+.prop-head .tag{font:700 13px var(--display);color:#fff;background:var(--navy);border-radius:8px;padding:3px 9px}
+.prop-head p{flex-basis:100%;margin:0;color:var(--muted);max-width:75ch}
+.hint{font-size:13px;color:var(--muted);margin:0}
+.hint kbd{font:600 12px var(--body);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;background:var(--surface)}
+
+/* ── the mock app frame ── */
+.frame{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface);box-shadow:var(--shadow);overflow-x:auto}
+.app{display:grid;grid-template-columns:232px 1fr;min-height:600px;min-width:760px;position:relative;font-size:14px}
+.app.rail{grid-template-columns:64px 220px 1fr}
+.side{background:var(--navy);color:var(--navy-ink);padding:14px 10px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.brand{display:flex;gap:8px;align-items:center;font:700 15px var(--display);padding:4px 8px 12px}
+.brand i{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#2EE6C8,#1A7BD8);display:block}
+.brand .x{color:#2EE6C8}
+.nav a{display:flex;gap:10px;align-items:center;color:var(--navy-ink);text-decoration:none;padding:7px 10px;border-radius:8px;font-weight:500}
+.nav a.on{background:var(--navy-2);box-shadow:inset 3px 0 0 #2EE6C8}
+.nav a:hover{background:var(--navy-2)}
+.nav svg{width:16px;height:16px;flex:none;opacity:.85}
+.nav .count{margin-left:auto;background:#E2475F;color:#fff;border-radius:999px;font-size:11px;padding:0 7px;font-weight:700}
+.side .sep{height:1px;background:rgba(255,255,255,.1);margin:8px 4px}
+.side .grow{flex:1}
+.main{display:flex;flex-direction:column;min-width:0;background:var(--page)}
+.top{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--surface);min-height:58px;flex-wrap:wrap}
+.crumb{color:var(--muted);font-size:13px}
+.crumb b{color:var(--ink);font-family:var(--display);font-size:15px}
+.spacer{flex:1}
+.content{padding:20px;display:grid;gap:14px;align-content:start}
+.content h4{margin:0;font:600 20px var(--display)}
+.ghost{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ghost div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}
+.ghost small{color:var(--muted);display:block;font-size:12px}
+.ghost b{font:600 18px var(--display);font-variant-numeric:tabular-nums}
+.rows{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.rows div{display:grid;grid-template-columns:1.4fr 1fr .7fr .6fr;gap:10px;padding:9px 12px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;font-size:13px}
+.rows div:first-child{border-top:0;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.pill{display:inline-block;border-radius:999px;font-size:11px;font-weight:700;padding:1px 8px}
+.pill.ok{background:var(--teal-soft);color:var(--teal-strong)}.pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.bad{background:var(--bad-soft);color:var(--bad)}
+
+/* utility filter: small, only what the scope has */
+.util{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px;background:var(--page);gap:2px}
+.util button{border:0;background:none;color:var(--muted);font:600 12px var(--body);padding:4px 10px;border-radius:999px;cursor:pointer;display:flex;gap:5px;align-items:center}
+.util button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(11,23,64,.15)}
+.util button em{font-style:normal;color:var(--muted);font-weight:500}
+.util button:focus-visible{outline:2px solid var(--teal);outline-offset:1px}
+
+/* avatars */
+.av{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font:700 11px var(--display);color:#fff;flex:none}
+.av.round{border-radius:50%}
+.av.lg{width:44px;height:44px;font-size:15px;border-radius:12px}
+.av.all{background:linear-gradient(135deg,#2EE6C8,#1A7BD8)}
+
+/* switcher triggers */
+.switch{display:flex;align-items:center;gap:9px;width:100%;background:var(--navy-2);border:1px solid rgba(255,255,255,.08);color:var(--navy-ink);border-radius:10px;padding:7px 9px;cursor:pointer;text-align:left;font:inherit}
+.switch:hover,.switch:focus-visible{border-color:#2EE6C8;outline:none}
+.switch .who{min-width:0;flex:1;line-height:1.2}
+.switch .who b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.switch .who small{color:var(--navy-muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.chev{opacity:.7;flex:none}
+.light-switch{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:5px 9px 5px 6px;cursor:pointer;font:inherit;max-width:280px}
+.light-switch:hover,.light-switch:focus-visible{border-color:var(--teal);outline:none}
+.light-switch b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.light-switch small{color:var(--muted);font-size:12px}
+.slash{color:var(--line);font-size:22px;font-weight:300}
+
+/* popovers */
+.pop{position:absolute;z-index:30;width:340px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;max-height:min(440px,calc(100% - 130px))}
+.pop .search{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
+.pop .search input{flex:1;border:0;background:none;font:inherit;color:var(--ink);outline:none;min-width:0}
+.pop .search kbd{font:600 11px var(--body);border:1px solid var(--line);border-radius:5px;padding:0 5px;color:var(--muted)}
+.pop .list{overflow:auto;padding:6px}
+.pop .grp{font:600 11px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:8px 8px 4px}
+.pop .it{display:flex;gap:10px;align-items:center;padding:7px 8px;border-radius:9px;cursor:pointer;border:0;background:none;width:100%;text-align:left;font:inherit;color:inherit}
+.pop .it:hover,.pop .it.act{background:var(--page)}
+.pop .it .t{min-width:0;flex:1;line-height:1.25}
+.pop .it .t b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pop .it .t small{color:var(--muted);font-size:12px}
+.pop .it .n{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.pop .it .chk{color:var(--teal-strong);font-weight:700}
+.pop .foot{border-top:1px solid var(--line);padding:6px}
+.pop .foot .it{color:var(--muted)}
+.pop mark{background:var(--teal-soft);color:inherit;border-radius:3px}
+.pop .me{display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 16px 14px;text-align:center;border-bottom:1px solid var(--line);background:linear-gradient(180deg,var(--teal-soft),var(--surface))}
+.pop .me b{font:600 16px var(--display)}
+.pop .me small{color:var(--muted)}
+.pop .me .sitebtn{margin-top:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:5px 12px;font:600 13px var(--body);cursor:pointer}
+.pop .me .sitebtn:hover{border-color:var(--teal)}
+.empty{padding:16px;color:var(--muted);text-align:center;font-size:13px}
+
+/* rail (proposal C) */
+.rail-col{background:var(--navy);padding:12px 0;display:flex;flex-direction:column;align-items:center;gap:8px;border-right:1px solid rgba(255,255,255,.06)}
+.rail-col .r{position:relative;cursor:pointer;border:0;background:none;padding:0}
+.rail-col .r .av{width:38px;height:38px;border-radius:11px;font-size:13px;transition:border-radius .15s}
+.rail-col .r:hover .av,.rail-col .r.on .av{border-radius:50%}
+.rail-col .r.on::before{content:"";position:absolute;left:-13px;top:8px;width:4px;height:22px;border-radius:0 4px 4px 0;background:#2EE6C8}
+.rail-col .r .dot{position:absolute;right:-3px;top:-3px;background:#E2475F;color:#fff;border-radius:999px;font:700 10px var(--body);padding:0 5px;border:2px solid var(--navy)}
+.rail-col .r:focus-visible{outline:2px solid #2EE6C8;outline-offset:3px;border-radius:12px}
+.rail-col .add{width:38px;height:38px;border-radius:11px;border:1px dashed rgba(255,255,255,.3);background:none;color:var(--navy-muted);cursor:pointer;font-size:18px}
+.rail-col .add:hover{color:#2EE6C8;border-color:#2EE6C8}
+.side2{background:var(--navy-2);color:var(--navy-ink);padding:14px 10px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.side2 h5{margin:0 6px 2px;font:600 15px var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side2 .sub{margin:0 6px 8px;color:var(--navy-muted);font-size:12px}
+.side2 .find{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.06);border-radius:8px;padding:6px 8px;margin-bottom:6px}
+.side2 .find input{background:none;border:0;color:var(--navy-ink);font:inherit;outline:none;min-width:0;flex:1}
+.side2 .find input::placeholder{color:var(--navy-muted)}
+.side2 .g{font:600 10px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--navy-muted);padding:8px 6px 2px}
+.side2 .s{display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:7px;color:var(--navy-ink);cursor:pointer;border:0;background:none;font:inherit;text-align:left;width:100%}
+.side2 .s:hover{background:rgba(255,255,255,.06)}
+.side2 .s.on{background:rgba(46,230,200,.14);color:#fff}
+.side2 .s span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.side2 .s i{width:7px;height:7px;border-radius:50%;flex:none}
+.side2 .more{color:var(--navy-muted);font-size:12px;padding:4px 8px}
+.side2 .pages{margin-top:auto;border-top:1px solid rgba(255,255,255,.08);padding-top:8px}
+
+/* trade-off table */
+.tradeoffs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.tradeoffs div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
+.tradeoffs h3{margin-bottom:6px}
+.tradeoffs ul{margin:0;padding-left:18px;color:var(--muted);font-size:14px;display:grid;gap:4px}
+.compare{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.compare table{border-collapse:collapse;width:100%;min-width:680px;font-size:14px}
+.compare th,.compare td{padding:10px 14px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+.compare thead th{border-top:0;font:600 12px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.compare td:first-child{font-weight:600}
+.rec{background:var(--navy);color:var(--navy-ink);border-radius:14px;padding:22px 24px;display:grid;gap:8px}
+.rec h2{color:#fff}
+.rec p{margin:0;max-width:75ch}
+.rec .x{color:#2EE6C8}
+@media (max-width:760px){.tradeoffs{grid-template-columns:1fr}.ghost{grid-template-columns:1fr 1fr}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head><body>
+
+<div class="wrap">
+  <header class="intro">
+    <div class="eyebrow">FleX Procure · navigation</div>
+    <h1>Choose a customer and site the way you switch accounts</h1>
+    <p class="lede">Three ways to replace the long site list in the sidebar. In each, you choose the customer and site the way you switch accounts or workspaces in an app: the current one is always visible, one click opens a searchable switcher with pinned and recent items, and nothing grows with the number of sites. Utilities shrink to a small filter in the page header that only lists what the current customer or site actually has. All three mockups below work: click the switchers, type in the search fields, change utility.</p>
+    <div class="principles">
+      <div><b>Scales to thousands of sites</b><span>Search plus pinned and recent sites. You never scroll through a long list.</span></div>
+      <div><b>The scope is always visible</b><span>The current customer and site stay on screen, the way your account does in other apps.</span></div>
+      <div><b>Utilities only where they apply</b><span>A small filter with counts. Water doesn't show if this customer has no water contract.</span></div>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Proposals">
+    <a href="#a">A · Workspace switcher</a>
+    <a href="#b">B · Account menu</a>
+    <a href="#c">C · Customer rail</a>
+    <a href="#compare">Compare</a>
+  </nav>
+
+  <!-- ───────── A ───────── -->
+  <section class="prop" id="a">
+    <div class="prop-head"><span class="tag">A</span><h2>Workspace switcher, top of the sidebar</h2>
+      <p>The pattern Slack, Vercel and Linear use. The customer sits where you'd normally see the workspace name. Click it for a searchable list of customers with pinned and recent ones first. The site is a second switcher in the page header, next to the customer, so the header reads <i>Brouwerij De Kade / Antwerpen brewhouse</i>. The sidebar holds only the pages.</p></div>
+    <p class="hint">Try it: click <b>Brouwerij De Kade</b> in the sidebar, or the site name in the header. Press <kbd>/</kbd> inside a mockup to open site search.</p>
+    <div class="frame"><div class="app" id="appA"></div></div>
+  </section>
+
+  <!-- ───────── B ───────── -->
+  <section class="prop" id="b">
+    <div class="prop-head"><span class="tag">B</span><h2>Account menu, top right</h2><span class="pill ok" style="font-size:12px;padding:3px 10px">Chosen</span>
+      <p>The pattern Google and Microsoft use. The customer is a round avatar in the top-right corner. It opens a card with the current customer, its site, and below it recently used customers to jump to. "All customers…" opens the full search. The sidebar holds only the pages and keeps every pixel for them. This is the most familiar pattern, but switching customers is a little less visible.</p></div>
+    <p class="hint">Try it: click the avatar in the top-right corner.</p>
+    <div class="frame"><div class="app" id="appB"></div></div>
+  </section>
+
+  <!-- ───────── C ───────── -->
+  <section class="prop" id="c">
+    <div class="prop-head"><span class="tag">C</span><h2>Customer rail with a site panel</h2>
+      <p>The pattern Slack (multiple workspaces), Discord and Teams use. A slim rail shows avatars of your pinned customers, with a red badge for anything that needs attention: a notice deadline or an invoice that differs. Clicking one shows only that customer's sites next to it, grouped by region and searchable. This is the fastest if you work for a few customers every day, but it needs the most width.</p></div>
+    <p class="hint">Try it: click the avatars in the rail, filter the sites, or press <b>+</b> to find any customer.</p>
+    <div class="frame"><div class="app rail" id="appC"></div></div>
+  </section>
+
+  <!-- ───────── compare ───────── -->
+  <section class="prop" id="compare">
+    <h2>Trade-offs</h2>
+    <div class="tradeoffs">
+      <div><h3>A · Workspace switcher</h3><ul><li>The customer is always in view, where you expect a workspace name</li><li>The header doubles as a readable path: customer / site</li><li>On a phone it collapses into one header button</li><li>Two clicks to change both customer and site</li></ul></div>
+      <div><h3>B · Account menu</h3><ul><li>The most familiar pattern; the sidebar holds pages only</li><li>Quick switching between a few recent customers</li><li>The current customer is a small avatar, easy to overlook when you work for the wrong one</li><li>Sites sit one level deeper</li></ul></div>
+      <div><h3>C · Customer rail</h3><ul><li>One click between daily customers; badges show where attention is needed</li><li>Sites of one customer always visible, grouped by region</li><li>Uses about 280 px of width; on a phone the rail becomes a sheet</li><li>Feels heavy for people who work for a single customer</li></ul></div>
+    </div>
+    <div class="compare"><table>
+      <thead><tr><th></th><th>A · Workspace switcher</th><th>B · Account menu</th><th>C · Customer rail</th></tr></thead>
+      <tbody>
+        <tr><td>Change customer</td><td>1 click + type</td><td>1 click (recent) or 2</td><td>1 click (pinned)</td></tr>
+        <tr><td>Change site</td><td>1 click + type</td><td>2 clicks</td><td>1 click</td></tr>
+        <tr><td>Current scope visible</td><td>Always, in sidebar and header</td><td>Avatar + header text</td><td>Always, highlighted</td></tr>
+        <tr><td>Width used by navigation</td><td>232 px</td><td>232 px (could be 64)</td><td>284 px</td></tr>
+        <tr><td>Phone</td><td>Header button opens a full-screen picker</td><td>Avatar opens a full-screen card</td><td>Rail becomes a bottom sheet</td></tr>
+        <tr><td>Best for</td><td>Mixed use, many customers</td><td>Mostly one customer at a time</td><td>A few customers handled daily</td></tr>
+      </tbody>
+    </table></div>
+    <div class="rec">
+      <div class="eyebrow" style="color:#2EE6C8">Decision · 3 December 2026</div>
+      <h2>Option B, the account menu</h2>
+      <p>FleX Procure uses the account menu: the customer is an avatar at the top right that opens a card with the current customer, "Change site" and recent customers, with "All customers…" for the full search. The sidebar holds only the pages, and utilities are the small filter in the page header.</p>
+      <p style="color:var(--navy-muted)">The proposal had recommended A because it keeps the current customer more visible. To cover that, the page header always names the current customer and site next to the avatar.</p>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  // ── sample data: made up, as in the demo stack ──
+  const COLORS = ['#1A7BD8','#0B8F7D','#8A4FD6','#C0283D','#B4560F','#2C6E49','#D1478B','#3949AB','#00838F','#6D4C41'];
+  const base = [
+    ['Brouwerij De Kade', ['Antwerpen brewhouse','Genk bottling plant (CHP)','Roeselare warehouse (wind + PV)'], ['electricity','gas','heat']],
+    ['Logistiek Kade 7', ['Genk e-truck depot'], ['electricity']],
+    ['Zonnedak Vastgoed', null, ['electricity','water']],
+    ['Warmtenet Wijk Noord', null, ['heat','electricity']],
+    ['Residentie Parkhof', null, ['electricity','water','gas']],
+    ['Hotel Zeezicht', null, ['electricity','gas','water']],
+    ['Bakkerij Janssens', null, ['electricity','gas']],
+    ['Retail Groep Vlaanderen', null, ['electricity','gas','water','telecom']],
+    ['Zorggroep Sint-Anna', null, ['electricity','gas','heat','water']],
+    ['Stad Mechelen', null, ['electricity','gas','water','telecom']],
+  ];
+  const cities = ['Antwerpen','Gent','Brugge','Leuven','Mechelen','Hasselt','Kortrijk','Aalst','Genk','Roeselare','Oostende','Turnhout','Lier','Sint-Niklaas','Geel'];
+  const kinds = ['office','warehouse','shop','school','depot','site','hall','campus','branch'];
+  const regions = { Antwerpen:'Antwerp', Mechelen:'Antwerp', Turnhout:'Antwerp', Lier:'Antwerp', Geel:'Antwerp', Gent:'East Flanders', Aalst:'East Flanders', 'Sint-Niklaas':'East Flanders', Brugge:'West Flanders', Kortrijk:'West Flanders', Roeselare:'West Flanders', Oostende:'West Flanders', Leuven:'Flemish Brabant', Hasselt:'Limburg', Genk:'Limburg' };
+  const counts = [3,1,12,4,7,2,5,86,23,142];
+  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const customers = base.map(([name, sites, utils], i) => {
+    const n = counts[i];
+    const list = sites ? sites.map((s) => ({ name: s, city: s.split(' ')[0] }))
+      : Array.from({ length: n }, (_, k) => { const c = cities[Math.floor(rnd() * cities.length)]; return { name: `${c} ${kinds[(k + i) % kinds.length]} ${k > 8 ? k : ''}`.trim(), city: c }; });
+    list.forEach((s) => { s.region = regions[s.city] || 'Other'; s.flag = rnd() < .12 ? 'bad' : rnd() < .12 ? 'warn' : null; });
+    const initials = name.split(/\s+/).filter((w) => /^[A-Z]/.test(w)).slice(0, 2).map((w) => w[0]).join('');
+    return { id: i, name, sites: list, utils, color: COLORS[i % COLORS.length], initials, alerts: list.filter((s) => s.flag).length + (i === 0 ? 2 : 0) };
+  });
+  const total = customers.reduce((a, c) => a + c.sites.length, 0);
+  const UTIL = { electricity: '⚡ Electricity', gas: '🔥 Gas', water: '💧 Water', heat: '♨ Heat', telecom: '📶 Telecom' };
+  const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  const hl = (s, q) => { if (!q) return esc(s); const i = s.toLowerCase().indexOf(q.toLowerCase()); return i < 0 ? esc(s) : esc(s.slice(0, i)) + '<mark>' + esc(s.slice(i, i + q.length)) + '</mark>' + esc(s.slice(i + q.length)); };
+  const av = (c, cls = '') => c ? `<span class="av ${cls}" style="background:${c.color}">${c.initials}</span>` : `<span class="av all ${cls}">All</span>`;
+  const ICON = { overview:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z', documents:'M6 2h9l5 5v15H6zM14 2v6h6', offers:'M12 3v18M5 7h14M7 7l-3 7h6zM17 7l-3 7h6z', budget:'M4 20V10M10 20V4M16 20v-8M22 20H2', invoices:'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4', renewals:'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5', suppliers:'M3 21V9l9-6 9 6v12M9 21v-6h6v6', advice:'M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2', bell:'M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4', settings:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 9h.1a2 2 0 1 1 0 4' };
+  const ic = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[k]}"/></svg>`;
+  const PAGES = [['overview','Overview'],['documents','Documents'],['offers','Offers'],['budget','Budget'],['invoices','Invoices'],['renewals','Renewals'],['suppliers','Suppliers'],['advice','Advice']];
+  const pagesNav = (page) => `<div class="nav">${PAGES.map(([k, l]) => `<a href="#" data-page="${k}" class="${k === page ? 'on' : ''}">${ic(k)}${l}</a>`).join('')}</div>`;
+  const tailNav = () => `<div class="grow"></div><div class="nav"><a href="#">${ic('bell')}Notifications <span class="count">26</span></a><a href="#">${ic('settings')}Settings</a></div>`;
+
+  function utilFilter(st) {
+    const c = st.cust; const utils = c ? c.utils : Object.keys(UTIL);
+    const n = (u) => c ? (u === 'electricity' ? c.sites.length : Math.max(1, Math.round(c.sites.length * (u === 'gas' ? .6 : .3)))) : '';
+    return `<div class="util" role="group" aria-label="Utility">${['all', ...utils].map((u) => `<button data-util="${u}" class="${st.util === u ? 'on' : ''}">${u === 'all' ? 'All utilities' : UTIL[u]}${c && u !== 'all' ? ` <em>${n(u)}</em>` : ''}</button>`).join('')}</div>`;
+  }
+  function content(st) {
+    const scope = st.site ? st.site.name : st.cust ? `${st.cust.name} · ${st.cust.sites.length} site${st.cust.sites.length > 1 ? 's' : ''}` : `All customers · ${total} sites`;
+    const ut = st.util === 'all' ? 'all utilities' : UTIL[st.util].slice(2).toLowerCase();
+    const title = PAGES.find(([k]) => k === st.page)[1];
+    return `<div class="content"><h4>${title}</h4><p class="hint" style="margin-top:-8px">Showing <b>${esc(scope)}</b>, ${ut}.</p>
+      <div class="ghost"><div><small>Contracts</small><b>${st.site ? 1 : st.cust ? st.cust.sites.length + 2 : 412}</b></div><div><small>Notice due ≤ 90 days</small><b>${st.cust ? Math.min(2, st.cust.alerts) : 17}</b></div><div><small>Invoices that differ</small><b>${st.cust ? st.cust.alerts : 38}</b></div></div>
+      <div class="rows"><div><span>Supplier</span><span>Site</span><span>€/MWh</span><span>Risk</span></div>
+        <div><span>Helios Stroom</span><span>${esc(st.site ? st.site.name : 'Antwerpen brewhouse')}</span><span>99.83</span><span><span class="pill ok">low</span></span></div>
+        <div><span>Nordwind Power</span><span>${esc(st.site ? st.site.name : 'Genk e-truck depot')}</span><span>99.69</span><span><span class="pill bad">high</span></span></div>
+        <div><span>Brabo Energy</span><span>${esc(st.site ? st.site.name : 'Roeselare warehouse')}</span><span>100.87</span><span><span class="pill warn">medium</span></span></div></div></div>`;
+  }
+
+  // ── generic searchable popover ──
+  // groups: [{label, items:[{key, html, text, sub, n, chk}]}]
+  function popover(app, anchor, { placeholder, groups, onPick, header = '', footer = [], align = 'left' }) {
+    closePops(app);
+    const pop = document.createElement('div'); pop.className = 'pop';
+    const r = anchor.getBoundingClientRect(); const ar = app.getBoundingClientRect();
+    pop.style.top = (r.bottom - ar.top + 6) + 'px';
+    if (align === 'right') pop.style.right = (ar.right - r.right) + 'px'; else pop.style.left = Math.max(8, r.left - ar.left) + 'px';
+    pop.innerHTML = `${header}<div class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="${app.id}-q" placeholder="${placeholder}" autocomplete="off"><kbd>esc</kbd></div><div class="list"></div>${footer.length ? `<div class="foot">${footer.map((f, i) => `<button class="it" data-foot="${i}">${f.html}</button>`).join('')}</div>` : ''}`;
+    app.appendChild(pop);
+    const list = pop.querySelector('.list'); const input = pop.querySelector('input');
+    let flat = []; let act = 0;
+    const draw = () => {
+      const q = input.value.trim().toLowerCase(); flat = []; let html = '';
+      for (const g of groups(q)) {
+        const items = g.items.filter((it) => !q || it.text.toLowerCase().includes(q) || (it.sub || '').toLowerCase().includes(q)).slice(0, g.max || 50);
+        if (!items.length) continue;
+        html += `<div class="grp">${g.label}</div>` + items.map((it) => { flat.push(it); return `<button class="it" data-i="${flat.length - 1}">${it.html}<span class="t"><b>${hl(it.text, q)}</b>${it.sub ? `<small>${hl(it.sub, q)}</small>` : ''}</span>${it.n != null ? `<span class="n">${it.n}</span>` : ''}${it.chk ? '<span class="chk">✓</span>' : ''}</button>`; }).join('');
+        if (g.more && !q) html += `<div class="empty" style="padding:4px 8px;text-align:left">${g.more}</div>`;
+      }
+      list.innerHTML = html || `<div class="empty">Nothing matches “${esc(input.value)}”. Try a city, an EAN or a customer.</div>`;
+      act = 0; mark();
+    };
+    const mark = () => list.querySelectorAll('.it').forEach((b, i) => b.classList.toggle('act', i === act));
+    input.addEventListener('input', draw);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { act = Math.min(flat.length - 1, act + 1); mark(); e.preventDefault(); }
+      if (e.key === 'ArrowUp') { act = Math.max(0, act - 1); mark(); e.preventDefault(); }
+      if (e.key === 'Enter' && flat[act]) { onPick(flat[act]); closePops(app); }
+      if (e.key === 'Escape') closePops(app);
+    });
+    list.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) { onPick(flat[+b.dataset.i]); closePops(app); } });
+    pop.querySelectorAll('[data-foot]').forEach((b) => b.addEventListener('click', () => { footer[+b.dataset.foot].onClick(); }));
+    pop.addEventListener('click', (e) => e.stopPropagation());
+    draw(); setTimeout(() => input.focus({ preventScroll: true }), 0);
+    return pop;
+  }
+  function closePops(app) { app.querySelectorAll('.pop').forEach((p) => p.remove()); }
+  document.addEventListener('click', () => document.querySelectorAll('.app').forEach(closePops));
+
+  const pinned = [0, 7]; const recent = [1, 8, 2];
+  const custItem = (c, cur) => ({ key: c.id, cust: c, html: av(c), text: c.name, sub: `${c.sites.length} site${c.sites.length > 1 ? 's' : ''}${c.alerts ? ` · ${c.alerts} need attention` : ''}`, chk: cur === c });
+  const custGroups = (cur) => (q) => q
+    ? [{ label: 'Customers', items: customers.map((c) => custItem(c, cur)) },
+       { label: 'Sites', items: customers.flatMap((c) => c.sites.map((s) => ({ key: c.id + s.name, cust: c, site: s, html: av(c), text: s.name, sub: c.name }))), max: 8 }]
+    : [{ label: '', items: [{ key: 'all', cust: null, html: av(null), text: 'All customers', sub: `${customers.length} customers · ${total} sites`, chk: cur === null }] },
+       { label: 'Pinned', items: pinned.map((i) => custItem(customers[i], cur)) },
+       { label: 'Recent', items: recent.map((i) => custItem(customers[i], cur)) },
+       { label: 'All customers', items: customers.filter((c) => !pinned.includes(c.id) && !recent.includes(c.id)).map((c) => custItem(c, cur)), max: 4, more: `Type to search all ${customers.length} customers and ${total} sites` }];
+  const siteGroups = (st) => (q) => {
+    const c = st.cust; const sites = c ? c.sites : customers.flatMap((x) => x.sites);
+    const byRegion = {}; sites.forEach((s) => (byRegion[s.region] ||= []).push(s));
+    const top = [{ label: '', items: [{ key: 'allsites', site: null, html: '<span class="av all">All</span>', text: c ? `All ${c.sites.length} sites` : 'All sites', chk: !st.site }] }];
+    const flag = (s) => s.flag ? `<span class="pill ${s.flag}">${s.flag === 'bad' ? 'differs' : 'notice'}</span>` : '';
+    return top.concat(Object.entries(byRegion).sort().map(([r, list]) => ({ label: `${r} · ${list.length}`, items: list.map((s) => ({ key: s.name, site: s, html: '<span class="av round" style="background:var(--page);color:var(--muted)">⌂</span>', text: s.name, sub: s.city, n: null, chk: st.site === s, ...(s.flag ? { n: '' } : {}) , html2: flag(s) })), max: q ? 20 : 6, more: list.length > 6 ? `+ ${list.length - 6} more, type to find` : '' })));
+  };
+
+  // ── A: workspace switcher ──
+  function mountA() {
+    const app = document.getElementById('appA');
+    const st = { cust: customers[0], site: customers[0].sites[0], util: 'all', page: 'offers' };
+    const render = () => {
+      app.innerHTML = `<aside class="side"><div class="brand"><i></i><span>Fle<span class="x">X</span> Procure</span></div>
+        <button class="switch" id="a-cust" aria-haspopup="dialog">${av(st.cust)}<span class="who"><b>${esc(st.cust ? st.cust.name : 'All customers')}</b><small>${st.cust ? `${st.cust.sites.length} sites · switch customer` : `${total} sites`}</small></span><svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg></button>
+        <div class="sep"></div>${pagesNav(st.page)}${tailNav()}</aside>
+        <div class="main"><div class="top"><span class="crumb">${esc(st.cust ? st.cust.name : 'All customers')}</span><span class="slash">/</span>
+        <button class="light-switch" id="a-site">${st.site ? '⌂' : '▦'} <b>${esc(st.site ? st.site.name : st.cust ? `All ${st.cust.sites.length} sites` : 'All sites')}</b><svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg></button>
+        <span class="spacer"></span>${utilFilter(st)}</div>${content(st)}</div>`;
+      app.querySelector('#a-cust').onclick = (e) => { e.stopPropagation(); popover(app, e.currentTarget, { placeholder: 'Search customers and sites…', groups: custGroups(st.cust),
+        onPick: (it) => { st.cust = it.cust; st.site = it.site || null; if (st.cust && !st.cust.utils.includes(st.util)) st.util = 'all'; render(); },
+        footer: [{ html: '<span class="av round" style="background:var(--page);color:var(--muted)">＋</span><span class="t"><b>New customer</b></span>', onClick: () => closePops(app) }] }); };
+      app.querySelector('#a-site').onclick = (e) => { e.stopPropagation(); popover(app, e.currentTarget, { placeholder: `Search ${st.cust ? st.cust.name + "'s" : 'all'} sites, city or EAN…`, groups: siteGroups(st),
+        onPick: (it) => { st.site = it.site; render(); } }); };
+      wire(app, st, render);
+    };
+    render();
+  }
+
+  // ── B: account menu ──
+  function mountB() {
+    const app = document.getElementById('appB');
+    const st = { cust: customers[0], site: null, util: 'all', page: 'invoices' };
+    const render = () => {
+      app.innerHTML = `<aside class="side"><div class="brand"><i></i><span>Fle<span class="x">X</span> Procure</span></div>${pagesNav(st.page)}${tailNav()}</aside>
+        <div class="main"><div class="top"><span class="crumb"><b>${esc(st.site ? st.site.name : st.cust ? st.cust.name : 'All customers')}</b>${st.site ? ` · ${esc(st.cust.name)}` : ''}</span>
+        <span class="spacer"></span>${utilFilter(st)}
+        <button class="light-switch" id="b-me" style="border-radius:999px;padding:3px">${av(st.cust, 'round')}</button></div>${content(st)}</div>`;
+      app.querySelector('#b-me').onclick = (e) => {
+        e.stopPropagation();
+        const c = st.cust;
+        const header = `<div class="me">${c ? av(c, 'lg') : '<span class="av lg all">All</span>'}<b>${esc(c ? c.name : 'All customers')}</b><small>${st.site ? esc(st.site.name) : c ? `All ${c.sites.length} sites` : `${total} sites`}</small>${c ? '<button class="sitebtn" id="b-site">Change site ›</button>' : ''}</div>`;
+        const pop = popover(app, e.currentTarget, { align: 'right', placeholder: 'Switch to another customer…', header,
+          groups: (q) => q ? custGroups(st.cust)(q) : [{ label: 'Recent', items: recent.concat(pinned).filter((i) => customers[i] !== st.cust).map((i) => custItem(customers[i], st.cust)) }, { label: '', items: [{ key: 'all', cust: null, html: av(null), text: 'All customers', sub: `${customers.length} customers` }] }],
+          onPick: (it) => { st.cust = it.cust; st.site = it.site || null; if (st.cust && !st.cust.utils.includes(st.util)) st.util = 'all'; render(); },
+          footer: [{ html: '<span class="av round" style="background:var(--page);color:var(--muted)">☰</span><span class="t"><b>Browse all customers</b><small>table with search and filters</small></span>', onClick: () => closePops(app) }] });
+        const sb = pop.querySelector('#b-site');
+        if (sb) sb.onclick = (ev) => { ev.stopPropagation(); popover(app, app.querySelector('#b-me'), { align: 'right', placeholder: `Search ${c.name}'s sites…`, groups: siteGroups(st), onPick: (it) => { st.site = it.site; render(); } }); };
+      };
+      wire(app, st, render);
+    };
+    render();
+  }
+
+  // ── C: customer rail ──
+  function mountC() {
+    const app = document.getElementById('appC');
+    const rail = [0, 1, 7, 8];
+    const st = { cust: customers[0], site: customers[0].sites[1], util: 'all', page: 'renewals', q: '' };
+    const render = () => {
+      const c = st.cust;
+      const sites = c ? c.sites : [];
+      const q = st.q.toLowerCase();
+      const byRegion = {}; sites.filter((s) => !q || s.name.toLowerCase().includes(q) || s.city.toLowerCase().includes(q)).forEach((s) => (byRegion[s.region] ||= []).push(s));
+      app.innerHTML = `<div class="rail-col"><button class="r ${!c ? 'on' : ''}" data-c="all" title="All customers"><span class="av all">All</span></button>
+        <div style="width:28px;height:1px;background:rgba(255,255,255,.12)"></div>
+        ${rail.map((i) => { const x = customers[i]; return `<button class="r ${c === x ? 'on' : ''}" data-c="${i}" title="${esc(x.name)}">${av(x)}${x.alerts ? `<span class="dot">${x.alerts}</span>` : ''}</button>`; }).join('')}
+        <button class="add" id="c-add" title="Find a customer">+</button></div>
+        <aside class="side2"><h5>${esc(c ? c.name : 'All customers')}</h5><div class="sub">${c ? `${c.sites.length} sites` : `${customers.length} customers · ${total} sites`}</div>
+        ${c ? `<label class="find"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="c-q" placeholder="Filter sites" value="${esc(st.q)}"></label>
+        <button class="s ${!st.site ? 'on' : ''}" data-s="all"><span>All sites</span></button>
+        ${Object.entries(byRegion).sort().map(([r, l]) => `<div class="g">${r} · ${l.length}</div>${l.slice(0, q ? 30 : 5).map((s) => `<button class="s ${st.site === s ? 'on' : ''}" data-s="${esc(s.name)}"><i style="background:${s.flag === 'bad' ? '#E2475F' : s.flag === 'warn' ? '#F0A04B' : 'transparent'}"></i><span>${hl(s.name, st.q)}</span></button>`).join('')}${!q && l.length > 5 ? `<div class="more">+ ${l.length - 5} more</div>` : ''}`).join('') || '<div class="more">No site matches.</div>'}`
+        : '<div class="more">Pick a customer in the rail, or press + to search.</div>'}
+        <div class="pages nav">${PAGES.map(([k, l]) => `<a href="#" data-page="${k}" class="${k === st.page ? 'on' : ''}">${ic(k)}${l}</a>`).join('')}</div></aside>
+        <div class="main"><div class="top"><span class="crumb">${esc(c ? c.name : 'All customers')}${st.site ? ' / ' : ''}<b>${st.site ? esc(st.site.name) : ''}</b></span><span class="spacer"></span>${utilFilter(st)}</div>${content(st)}</div>`;
+      app.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { st.cust = b.dataset.c === 'all' ? null : customers[+b.dataset.c]; st.site = null; st.q = ''; if (st.cust && !st.cust.utils.includes(st.util)) st.util = 'all'; render(); });
+      app.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => { st.site = b.dataset.s === 'all' ? null : c.sites.find((s) => s.name === b.dataset.s); render(); });
+      const qi = app.querySelector('#c-q'); if (qi) qi.oninput = () => { st.q = qi.value; const pos = qi.selectionStart; render(); const n = app.querySelector('#c-q'); n.focus(); n.setSelectionRange(pos, pos); };
+      app.querySelector('#c-add').onclick = (e) => { e.stopPropagation(); popover(app, e.currentTarget, { placeholder: 'Find any customer or site…', groups: custGroups(st.cust),
+        onPick: (it) => { st.cust = it.cust; st.site = it.site || null; st.q = ''; if (it.cust && !rail.includes(it.cust.id)) { rail.push(it.cust.id); if (rail.length > 6) rail.shift(); } render(); },
+        footer: [{ html: '<span class="av round" style="background:var(--page);color:var(--muted)">📌</span><span class="t"><b>Pinned customers stay in the rail</b><small>right-click an avatar to unpin</small></span>', onClick: () => closePops(app) }] });
+        const pop = app.querySelector('.pop'); pop.style.left = '70px'; pop.style.top = '12px'; };
+      wire(app, st, render);
+    };
+    render();
+  }
+
+  function wire(app, st, render) {
+    app.querySelectorAll('[data-util]').forEach((b) => b.onclick = () => { st.util = b.dataset.util; render(); });
+    app.querySelectorAll('[data-page]').forEach((a) => a.onclick = (e) => { e.preventDefault(); st.page = a.dataset.page; render(); });
+  }
+  // "/" opens site search in the mockup under the pointer or focus
+  let hover = null; document.querySelectorAll('.app').forEach((a) => a.addEventListener('mouseenter', () => hover = a));
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== '/' || /input|textarea/i.test(document.activeElement.tagName) || !hover) return;
+    const t = hover.querySelector('#a-site, #b-me, #c-add'); if (t) { e.preventDefault(); t.click(); }
+  });
+  mountA(); mountB(); mountC();
+})();
+</script>
+
+</body></html>
