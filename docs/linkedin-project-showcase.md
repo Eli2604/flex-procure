@@ -37,18 +37,19 @@ Applied AI (document understanding) · Model Context Protocol (MCP) · Node.js �
 Docker · Self-hosted Systems · Human-in-the-loop Systems
 
 ## Links and media
-- **Showcase video (≈2 min, 1280×720 MP4):** [docs/media/flex-procure-linkedin.mp4](media/flex-procure-linkedin.mp4).
-  Recorded from the running app against a **demo stack with dummy data** (fictional
-  customers, suppliers, EANs and figures) and a stand-in EMS serving dummy measurements.
-  The EMS glance at the end shows the EMS's public product pages, which hold no customer
-  data. Re-record with [tools/demo](../tools/demo/README.md) after UI changes.
-- **Stills:** [offer comparison](media/offer-comparison.jpg) ·
+- **Showcase video (≈2½ min, 1280×720 MP4):** [docs/media/flex-procure-linkedin.mp4](media/flex-procure-linkedin.mp4).
+  Recorded from the running apps with **dummy data only**. FleX Procure runs on a demo stack
+  (fictional customers, suppliers, EANs and figures). The EMS part signs in to the EMS
+  itself, running on a throwaway database seeded with the EMS's own fictional fixture
+  organisations; Brouwerij De Kade and Logistiek Kade 7 appear in both apps under the same
+  site ids. Re-record with [tools/demo](../tools/demo/README.md) after UI changes.
+- **Stills:** [EMS map](media/ems-map.jpg) · [EMS schedule](media/ems-schedule.jpg) · [EMS agent](media/ems-agent.jpg) · [offer comparison](media/offer-comparison.jpg) ·
   [clause review](media/clause-review.jpg) · [accept into the EMS](media/accept-into-ems.jpg) ·
   [invoice line by line](media/invoice-line-by-line.jpg) ·
   [budget explained](media/budget-explained.jpg) · [volume vs contracted](media/budget-vs-contracted.jpg)
 - **Architecture:** [docs/ARCHITECTURE.md](ARCHITECTURE.md)
 
-## What the video shows (≈2 min)
+## What the video shows (≈2½ min)
 1. **Title** — FleX Procure: contracts, offers and invoices, checked against real energy data.
 2. **Overview** — every contract, open offers, notice deadlines and invoices that differ, across customers.
 3. **Scope on the left** — pick utility and site; every page follows.
@@ -59,18 +60,21 @@ Docker · Self-hosted Systems · Human-in-the-loop Systems
 8. **Invoices** — results as chips; one invoice billed 12% more than the meter measured.
 9. **Budget** — € variance explained; volume against what is contracted.
 10. **Renewals and advice** — notice deadlines; advice from market forwards and the site profile.
-11. **The EMS** — a glance at the energy system the numbers come from.
+11. **The EMS, same customer** — signed in as Brouwerij De Kade: its sites on the map, how a
+    site is built (grid, solar, battery, heat pump, chargers), the optimiser's 24-hour
+    schedule against day-ahead prices, and a question to the EMS's AI agent.
 12. **MCP** — the same answers for an AI assistant.
 
-### Voice-over (English, about 110 words)
+### Voice-over (English, about 130 words)
 "Energy contracts are where a lot of money quietly leaks: an offer that looks cheapest but
 locks you in, a renewal nobody cancelled, an invoice built on an estimated reading.
 FleX Procure reads every contract, offer and invoice that lands in a customer's folder, and
 checks it against what our EMS actually measured. It compares offers on the site's own
 volume, scores each clause from the customer's side, and checks invoices line by line
 against the meter. When we accept an offer, the EMS gets the new contract straight away.
-The EMS optimises how a site uses energy; FleX Procure makes sure it is bought well. Demo
-data — a working prototype, not a launch."
+And the EMS behind it knows every site: how it's built, what it will use tomorrow, and why —
+ask its agent. The EMS optimises how a site uses energy; FleX Procure makes sure it is bought
+well. Demo data — a working prototype, not a launch."
 
 ## Suggested LinkedIn post
 An energy management system can optimise every quarter-hour of a site — and still lose money
@@ -95,4 +99,6 @@ Measured data in, better purchasing out. Working prototype, shown with demo data
 - Document reading uses AI (Ollama locally, or Claude); the checks after it — comparison,
   clause scoring, invoice verification, budget variance — are deterministic rules, not an AI decision.
 - Clause scoring is a negotiation aid, not legal advice.
+- In the EMS part, the agent answers with a small local model (Ollama) and its thinking time
+  is cut from the video; the day-ahead prices it plans against are a made-up curve.
 - The repository is public: link it as the project URL (https://github.com/Eli2604/flex-procure). It holds no customer data or infrastructure details — keep it that way.
