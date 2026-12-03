@@ -40,7 +40,7 @@ Applied AI (LLM document understanding) · AI Agents · Model Context Protocol (
 Docker · Self-hosted Systems · Human-in-the-loop Systems
 
 ## Links and media
-- **Showcase video (≈3 min, 1280×720 MP4):** [docs/media/flex-procure-linkedin.mp4](media/flex-procure-linkedin.mp4).
+- **Showcase video (≈1½ min, 1280×720 MP4):** [docs/media/flex-procure-linkedin.mp4](media/flex-procure-linkedin.mp4).
   Recorded from the running apps with **dummy data only**. FleX Procure runs on a demo stack
   (fictional customers, suppliers, EANs and figures). The EMS part signs in to the EMS
   itself, running on a throwaway database seeded with the EMS's own fictional fixture
@@ -53,7 +53,7 @@ Docker · Self-hosted Systems · Human-in-the-loop Systems
   [budget explained](media/budget-explained.jpg) · [volume vs contracted](media/budget-vs-contracted.jpg)
 - **Architecture:** [docs/ARCHITECTURE.md](ARCHITECTURE.md)
 
-## What the video shows (≈3 min)
+## What the video shows (≈1½ min)
 1. **Procurement, made easy** — title.
 2. **A file drops into the customer's folder** — a CHP (WKK) quote lands in the Nextcloud
    Inbox; it is picked up, read by an LLM, filed to the right site, and the right people are told.

@@ -15,16 +15,16 @@ const FOLDER = `
   .bar b{margin-left:10px;color:#0E1A33;font-weight:600}.bar .nc{margin-left:auto;color:#0082C9;font-weight:700}
   .rows{padding:6px 0}.row{display:flex;align-items:center;gap:12px;padding:11px 18px;border-bottom:1px solid #F0F2F6;font-size:15px;color:#0E1A33}
   .row svg{width:22px;height:26px;flex:none}.row small{margin-left:auto;color:#7A86A1;font-size:13px}
-  .row.new{background:#E3FAF5;opacity:0;animation:rowin .5s 2.3s forwards}
+  .row.new{background:#E3FAF5;opacity:0;animation:rowin .4s 1.7s forwards}
   @keyframes rowin{to{opacity:1}}
   .doc{position:absolute;left:640px;top:-170px;width:150px;padding:16px 12px 12px;background:#fff;border-radius:10px;box-shadow:0 18px 40px #0007;text-align:center;
-    font:600 12px/1.3 'Hanken Grotesk',system-ui,sans-serif;color:#0E1A33;animation:drop 2.2s cubic-bezier(.5,0,.3,1) .4s forwards}
+    font:600 12px/1.3 'Hanken Grotesk',system-ui,sans-serif;color:#0E1A33;animation:drop 1.6s cubic-bezier(.5,0,.3,1) .2s forwards}
   .doc svg{width:46px;height:56px;display:block;margin:0 auto 8px}
   @keyframes drop{0%{transform:translate(0,0) rotate(8deg)}55%{transform:translate(-40px,330px) rotate(-3deg);opacity:1}85%{transform:translate(-300px,330px) scale(.55);opacity:1}100%{transform:translate(-330px,330px) scale(.4);opacity:0}}
   .steps{position:absolute;right:70px;top:150px;width:390px;display:flex;flex-direction:column;gap:12px}
   .st{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:12px 14px;color:#fff;opacity:0;transform:translateX(20px);animation:stin .5s forwards}
   .st b{display:block;color:#2EE6C8;font:600 15px Sora,system-ui,sans-serif;margin-bottom:2px}.st span{color:#D8E3F5;font-size:14px}
-  .st:nth-child(1){animation-delay:2.8s}.st:nth-child(2){animation-delay:3.7s}.st:nth-child(3){animation-delay:4.6s}.st:nth-child(4){animation-delay:5.5s}
+  .st:nth-child(1){animation-delay:2s}.st:nth-child(2){animation-delay:2.5s}.st:nth-child(3){animation-delay:1.8s}.st:nth-child(4){animation-delay:3.5s}
   @keyframes stin{to{opacity:1;transform:none}}
 </style>
 <div class="fs">
@@ -48,15 +48,16 @@ const FOLDER = `
 
 // 2. How it fits together: sources → LLM reader → FleX Procure ⇄ MCP ⇄ FleX EMS, with an
 //    AI assistant and the EMS agents on the same MCP tools.
+const T = (d) => +(d * 0.6).toFixed(2); // scene pace
 const box = (x, y, w, h, title, lines, delay, accent = '#2EE6C8', fill = 'rgba(255,255,255,.07)') => `
-  <g class="pop" style="animation-delay:${delay}s">
+  <g class="pop" style="animation-delay:${T(delay)}s">
     <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="${fill}" stroke="${accent}" stroke-opacity=".7" stroke-width="1.5"/>
     <text x="${x + w / 2}" y="${y + 34}" text-anchor="middle" class="bt">${title}</text>
     ${lines.map((l, i) => `<text x="${x + w / 2}" y="${y + 62 + i * 22}" text-anchor="middle" class="bl">${l}</text>`).join('')}
   </g>`;
 const flow = (id, d, delay, color = '#2EE6C8', dur = 1.6) => `
-  <path id="${id}" d="${d}" class="ln" style="animation-delay:${delay}s" stroke="${color}"/>
-  <circle r="5" fill="${color}" class="dot" style="animation-delay:${delay}s"><animateMotion dur="${dur}s" begin="${delay}s" repeatCount="indefinite"><mpath href="#${id}"/></animateMotion></circle>`;
+  <path id="${id}" d="${d}" class="ln" style="animation-delay:${T(delay)}s" stroke="${color}"/>
+  <circle r="5" fill="${color}" class="dot" style="animation-delay:${T(delay)}s"><animateMotion dur="${dur}s" begin="${T(delay)}s" repeatCount="indefinite"><mpath href="#${id}"/></animateMotion></circle>`;
 const ARCH = `
 <style>
   .ar{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 30%,#13306B,#0B1740 70%);${FONT}}
@@ -80,14 +81,14 @@ const ARCH = `
   ${flow('b1', 'M530 294 L600 294', 1.9, '#F0A04B')}
   ${box(600, 150, 270, 290, 'FleX Procure', ['compare offers', 'score every clause', 'verify invoices', 'budget vs actual', 'renewals & advice', 'rules, not guesses'], 2.1)}
   ${flow('c1', 'M870 260 L990 260', 2.8)}${flow('c2', 'M990 330 L870 330', 3.0, '#8FB8FF')}
-  <g class="pop" style="animation-delay:2.7s"><rect x="895" y="276" width="70" height="38" rx="19" fill="#2EE6C8"/><text x="930" y="301" text-anchor="middle" class="tag">MCP</text></g>
-  <text x="930" y="244" text-anchor="middle" class="bl pop" style="animation-delay:3s">new contract →</text>
-  <text x="930" y="362" text-anchor="middle" class="bl pop" style="animation-delay:3.2s">← meter data, prices</text>
+  <g class="pop" style="animation-delay:1.62s"><rect x="895" y="276" width="70" height="38" rx="19" fill="#2EE6C8"/><text x="930" y="301" text-anchor="middle" class="tag">MCP</text></g>
+  <text x="930" y="244" text-anchor="middle" class="bl pop" style="animation-delay:1.8s">new contract →</text>
+  <text x="930" y="362" text-anchor="middle" class="bl pop" style="animation-delay:1.92s">← meter data, prices</text>
   ${box(990, 150, 250, 290, 'FleX EMS', ['measures every site', 'forecasts', 'optimises per ¼ hour', 'AI agents', 'its own MCP tools'], 2.4, '#8FB8FF')}
   ${box(430, 545, 420, 110, 'AI assistant', ['Open WebUI · Claude · EMS agents', 'ask either system in plain language'], 3.6, '#E7A6FF')}
   ${flow('d1', 'M600 545 C 600 500, 700 470, 735 440', 4.0, '#E7A6FF', 1.8)}
   ${flow('d2', 'M760 545 C 820 480, 1000 500, 1080 440', 4.2, '#E7A6FF', 1.8)}
-  <text x="640" y="700" text-anchor="middle" class="h2 pop" style="animation-delay:4.6s">Self-hosted beside the EMS on a NAS · demo data</text>
+  <text x="640" y="700" text-anchor="middle" class="h2 pop" style="animation-delay:2.76s">Self-hosted beside the EMS on a NAS · demo data</text>
 </svg></div>`;
 
 module.exports = { FOLDER, ARCH };
