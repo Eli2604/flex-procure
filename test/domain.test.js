@@ -197,3 +197,27 @@ test('budget: months without an actual are planned, not under-spent; no advances
   assert.equal(s.rows[1].variance, null);
   assert.equal(s.rows[1].volume.variance, null);
 });
+
+test('contract dates: end from term, tacit renewal rolls on, notice in calendar months', async () => {
+  const { contractDates, addMonths, withoutEndDate } = await import('../src/domain/obligations.js');
+  assert.equal(addMonths('2027-01-31', 1).toISOString().slice(0, 10), '2027-02-28');
+  // No end date: start + 36 months − 1 day.
+  let d = contractDates({ startDate: '2025-01-01', termMonths: 36 }, new Date('2026-01-01'));
+  assert.equal(d.end, '2027-12-31'); assert.match(d.sources.end, /calculated/);
+  // Only a signature date: that is the start.
+  d = contractDates({ signedAt: '2025-03-15', termMonths: 12 }, new Date('2025-06-01'));
+  assert.equal(d.end, '2026-03-14'); assert.match(d.sources.start, /signature/);
+  // Notice "3 months before the end" counts calendar months, not 90 days.
+  d = contractDates({ endDate: '2027-12-31', noticePeriodMonths: 3 }, new Date('2027-01-01'));
+  assert.equal(d.noticeDeadline, '2027-09-30');
+  // Tacit renewal by 12 months: an end in the past moves to the current period.
+  d = contractDates({ endDate: '2025-12-31', autoRenewal: true, renewalTermMonths: 12, noticePeriodDays: 30 }, new Date('2027-03-01'));
+  assert.equal(d.end, '2027-12-31'); assert.equal(d.renewals, 2); assert.equal(d.noticeDeadline, '2027-12-01');
+  // Tender lead: settings default, contract override.
+  assert.equal(contractDates({ endDate: '2027-12-31' }, new Date('2027-01-01'), { tenderLeadMonths: 6 }).tenderStart, '2027-06-30');
+  assert.equal(contractDates({ endDate: '2027-12-31', tenderLeadMonths: 3 }, new Date('2027-01-01'), { tenderLeadMonths: 6 }).tenderStart, '2027-09-30');
+  // Neither end nor term: listed, not lost.
+  assert.equal(withoutEndDate([{ id: 4, supplier: 'X' }]).length, 1);
+  const r = renewalTimeframe([{ id: 1, supplier: 'E', endDate: '2025-06-30', autoRenewal: true, renewalTermMonths: 12, noticePeriodMonths: 1 }], new Date('2026-05-01'));
+  assert.equal(r[0].endDate, '2026-06-30'); assert.equal(r[0].noticeDeadline, '2026-05-31'); assert.equal(r[0].renewals, 1);
+});

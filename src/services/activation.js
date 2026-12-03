@@ -11,7 +11,8 @@
 import { Contract, Site, Customer, Obligation } from '../db/models.js';
 import { ems } from '../ems/client.js';
 import { offerToEmsContract, siteForEms } from '../ems/contractMapping.js';
-import { deriveObligations } from '../domain/obligations.js';
+import { deriveObligations, DATE_KINDS } from '../domain/obligations.js';
+import { syncContractObligations } from './deadlines.js';
 import { notify } from '../notify/index.js';
 
 export async function acceptOffer(offerId, { by } = {}) {
@@ -29,8 +30,9 @@ export async function acceptOffer(offerId, { by } = {}) {
   await offer.update({ status: 'accepted' });
   if (!existing) {
     for (const o of deriveObligations({ ...(offer.terms || {}), id: contract.id, supplier: offer.supplierName })) {
-      if (o.kind !== 'offer_expiry') await Obligation.create({ ...o, ContractId: contract.id, SiteId: offer.SiteId });
+      if (o.kind !== 'offer_expiry' && !DATE_KINDS.includes(o.kind)) await Obligation.create({ ...o, ContractId: contract.id, SiteId: offer.SiteId });
     }
+    await syncContractObligations(contract);
     // The contract it renews, if any, ends when this one starts.
     if (offer.startDate) {
       const prev = await Contract.findAll({ where: { kind: 'contract', status: 'active', SiteId: offer.SiteId, utility: offer.utility } });

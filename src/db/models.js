@@ -76,6 +76,8 @@ export const Contract = sequelize.define('Contract', {
   offeredAt: DATEONLY, validUntil: DATEONLY, signedAt: DATEONLY,
   startDate: DATEONLY, endDate: DATEONLY,
   autoRenewal: BOOLEAN, noticePeriodDays: INTEGER,
+  // Per-contract override of Settings → tender lead time (months before the end).
+  tenderLeadMonths: INTEGER,
   terms: JSONT, // full ContractTerms extraction
   riskScore: INTEGER, riskLevel: STRING(10), riskFactors: JSONT,
   clauseRisks: JSONT, // [{ type, article, excerpt, summary, value, score, severity, why, ask }]
@@ -200,6 +202,11 @@ export const WatchFolder = sequelize.define('WatchFolder', {
   enabled: { type: BOOLEAN, defaultValue: true },
   lastPolledAt: DATE,
   lastResult: JSONT,
+});
+
+/** App-wide settings as key → JSON value (Settings → Deadlines & renewals, …). */
+export const AppSetting = sequelize.define('AppSetting', {
+  id, key: { type: STRING(80), unique: true, allowNull: false }, value: JSONT,
 });
 
 export const Notification = sequelize.define('Notification', {

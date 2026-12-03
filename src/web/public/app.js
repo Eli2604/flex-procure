@@ -208,7 +208,7 @@ const routes = {
         ${kpi(d.docs, 'documents', link('documents'))}${kpi(d.review, 'need review', link('documents'))}${kpi(d.offers, 'open offers', link('offers'))}
         ${kpi(d.contracts, 'active contracts', link('renewals'))}${kpi(d.differing, 'invoices differ', link('invoices', { status: 'differs' }))}
       </div>
-      <h2>Deadlines (60 days)</h2>${obligationsTable(d.obligations)}
+      <h2>Deadlines (${d.obligationDays || 60} days)</h2>${obligationsTable(d.obligations)}
       <h2>Renewal timeframe</h2>${renewalsTable(d.renewals.slice(0, 8))}`;
   },
 
@@ -337,7 +337,8 @@ const routes = {
     const t = c.terms || {};
     view.innerHTML = `<h1>${esc(c.supplierName)} — ${esc(c.utility)} ${esc(c.kind)}</h1>
       <p>${pill(c.status, '')} ${pill(`risk ${c.riskLevel} ${c.riskScore}`, c.riskLevel)} <span class="muted">${esc(c.Site?.name || 'no site matched')}</span></p>
-      <div class="grid">${kv('Start', c.startDate)}${kv('End', c.endDate)}${kv('Notice', c.noticePeriodDays != null ? `${c.noticePeriodDays} days` : '—')}${kv('Tacit renewal', c.autoRenewal ? 'yes' : 'no')}${kv('Volume', t.contractedVolumeMWh ? `${t.contractedVolumeMWh} MWh` : '—')}${kv('Tolerance', t.volumeTolerancePct != null ? `±${t.volumeTolerancePct}%` : '—')}</div>
+      ${contractDatesGrid(c)}
+      <div class="grid">${kv('Volume', t.contractedVolumeMWh ? `${t.contractedVolumeMWh} MWh` : '—')}${kv('Tolerance', t.volumeTolerancePct != null ? `±${t.volumeTolerancePct}%` : '—')}</div>
       ${emsPanel(c)}
       <h2>Price components</h2><div class="wrap"><table><tr><th>Name</th><th>Kind</th><th>Unit</th><th class="n">Price</th><th>Index</th><th class="n">Coef.</th><th class="n">Adder</th><th>Formula</th></tr>
       ${(t.priceComponents || []).map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.kind)}</td><td>${esc(p.unit)}</td><td class="n">${p.unitPrice ?? ''}</td><td>${esc(p.index || '')}</td><td class="n">${p.coefficient ?? ''}</td><td class="n">${p.adder ?? ''}</td><td>${esc(p.formula || '')}</td></tr>`).join('')}</table></div>
@@ -450,8 +451,13 @@ const routes = {
   },
 
   renewals: async () => {
-    const [r, o] = await Promise.all([api(`renewals?days=730&${scopeQs()}`), api(`obligations?days=365&${scopeQs()}`)]);
-    view.innerHTML = `<h1>Renewal timeframe</h1>${renewalsTable(r)}<h2>All open obligations (12 months)</h2>${obligationsTable(o)}`;
+    const [r, o] = await Promise.all([api(`renewals?${scopeQs()}`), api(`obligations?days=365&${scopeQs()}`)]);
+    const ahead = r.horizonMonths ? `${r.horizonMonths} months` : `${r.horizonDays} days`;
+    view.innerHTML = `<h1>Renewal timeframe</h1>
+      <p class="muted">Contracts ending in the next ${ahead}, most urgent notice deadline first. End and notice dates are calculated from the contract: its end date or its term, tacit renewals, and the notice period. Change the horizon in <a href="#/settings">Settings</a>.</p>
+      ${renewalsTable(r.rows)}
+      ${r.withoutEndDate.length ? `<h2>No end date found</h2><p class="muted">These contracts state neither an end date nor a term, so no deadline can be calculated. Open one to check the document.</p><ul>${r.withoutEndDate.map((x) => `<li><a href="#/contract?id=${x.id}">${esc(x.supplier || 'Contract ' + x.id)}</a> <span class="muted">${esc(x.utility || '')}</span></li>`).join('')}</ul>` : ''}
+      <h2>All open obligations (12 months)</h2>${obligationsTable(o)}`;
     view.querySelectorAll('[data-done]').forEach((b) => (b.onclick = async () => { await api(`obligations/${b.dataset.done}/done`, { method: 'POST' }); render(); }));
   },
 
@@ -488,6 +494,7 @@ const routes = {
     const roleDefault = (k) => (me.routing[k] || []).some((r) => (me.roles || []).includes(r)) || isAdmin;
     const custom = Array.isArray(me.docTypes);
     const users = isAdmin && me.id ? await api('users') : [];
+    const deadlines = await api('settings/deadlines');
     view.innerHTML = `<h1>Settings</h1>
       <section class="card settings-block">
         <h2>Profile</h2>
@@ -511,6 +518,8 @@ const routes = {
         </form>
       </section>
 
+      ${deadlineBlock(deadlines, isAdmin)}
+
       ${isAdmin ? `<section class="card settings-block">
         <h2>Users &amp; roles</h2>
         ${users.length ? `<div class="wrap"><table><tr><th>Name</th><th>E-mail</th><th>Roles</th><th></th></tr>
@@ -527,6 +536,7 @@ const routes = {
         </form>
       </section>` : ''}`;
 
+    wireDeadlines();
     const form = $('#prefs');
     const syncKinds = () => { const c = form.mode.value === 'custom'; $('#kinds').classList.toggle('disabled', !c); $('#kinds').querySelectorAll('input').forEach((i) => { i.disabled = !c; }); };
     form.querySelectorAll('input[name=mode]').forEach((i) => i.addEventListener('change', syncKinds));
@@ -565,6 +575,36 @@ const routes = {
     }
   },
 };
+
+// ── Settings → Deadlines & renewals ──
+function deadlineBlock(s, isAdmin) {
+  const f = (name, label, value, unit, help, min, max) => `<label>${label}<span class="inline"><input name="${name}" type="number" min="${min}" max="${max}" step="1" value="${value}" ${isAdmin ? '' : 'disabled'} style="width:6em"> ${unit}</span><span class="muted small">${help}</span></label>`;
+  return `<section class="card settings-block">
+    <h2>Deadlines &amp; renewals</h2>
+    <p class="muted">How far ahead the app looks and when it reminds people. End dates and notice deadlines are calculated from each contract (end date or term, tacit renewals, notice period); these settings decide what is shown and when.${isAdmin ? '' : ' Only an admin can change them.'}</p>
+    <form id="deadlineForm" class="deadline-form">
+      ${f('overviewDays', 'Overview: deadlines within', s.overviewDays, 'days', 'The “Deadlines” list on the Overview.', 1, 730)}
+      ${f('renewalHorizonMonths', 'Renewals: contracts ending within', s.renewalHorizonMonths, 'months', 'The Renewal timeframe page.', 1, 60)}
+      ${f('tenderLeadMonths', 'Start the tender', s.tenderLeadMonths, 'months before the end', 'A “Start tender” deadline per contract; a contract can set its own.', 0, 36)}
+      ${f('defaultRenewalMonths', 'Tacit renewal without a stated period', s.defaultRenewalMonths, 'months', 'When a contract renews tacitly but states no renewal period or term.', 1, 120)}
+      <label>Reminders<span class="inline"><input name="reminderDays" value="${(s.reminderDays || []).join(', ')}" ${isAdmin ? '' : 'disabled'} style="width:14em"> days before</span><span class="muted small">Sent to the right roles on these days, on the day itself, and once when overdue.</span></label>
+    </form>
+    ${isAdmin ? '<p><button form="deadlineForm">Save</button> <span class="muted" id="deadlineSaved"></span></p>' : ''}
+  </section>`;
+}
+function wireDeadlines() {
+  const form = $('#deadlineForm'); if (!form) return;
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const f = new FormData(form);
+    const body = Object.fromEntries(['overviewDays', 'renewalHorizonMonths', 'tenderLeadMonths', 'defaultRenewalMonths'].map((k) => [k, Number(f.get(k))]));
+    body.reminderDays = f.get('reminderDays');
+    try {
+      const r = await api('settings/deadlines', { method: 'PUT', body: JSON.stringify(body) });
+      $('#deadlineSaved').textContent = `Saved; ${r.sync.moved + r.sync.created} deadline(s) updated across ${r.sync.contracts} contracts.`;
+    } catch (err) { $('#deadlineSaved').textContent = err.message; }
+  };
+}
 
 // ── Settings → Categories (admin) ──
 async function adminCategories(allRoles) {
@@ -722,15 +762,36 @@ const ACCEPT = '.pdf,.docx,.doc,.png,.jpg,.jpeg,.webp,.gif,.txt,.csv,.eml';
 const KIND_LABEL = {
   contract: 'New contract', offer: 'New offer', invoice: 'New invoice', credit_note: 'Credit note', advance_payment: 'Advance payment',
   bank_statement: 'Bank statement', receipt: 'Purchase document / receipt', asset_nameplate: 'Asset nameplate', installation_picture: 'Installation picture',
-  asset_guarantee: 'Guarantee', invoice_differs: 'Invoice differs from EMS', high_risk: 'High-risk contract or offer', deadline: 'Deadlines & renewals',
+  works_quote: 'Works quote', equipment_quote: 'Equipment quote', asset_guarantee: 'Guarantee', invoice_differs: 'Invoice differs from EMS', high_risk: 'High-risk contract or offer', deadline: 'Deadlines & renewals',
   recommendation: 'Procurement advice', review_needed: 'Document needs review',
 };
 
 // ── helpers ──
 const kpi = (v, label, href) => `<div class="card kpi">${href ? `<a href="${href}">` : ''}<b>${esc(v)}</b><span>${esc(label)}</span>${href ? '</a>' : ''}</div>`;
+// Contract dates: what the contract says and what follows from it (end of the current period,
+// notice deadline, tender start), each with how it was found. Offers show only their terms.
+function contractDatesGrid(c) {
+  const t = c.terms || {}; const d = c.dates || {}; const s = d.sources || {};
+  const notice = t.noticePeriodMonths != null ? `${t.noticePeriodMonths} months` : c.noticePeriodDays != null ? `${c.noticePeriodDays} days` : null;
+  const term = t.termMonths ? `${t.termMonths} months` : null;
+  const renew = c.autoRenewal ? `yes${d.renewalTermMonths ? `, by ${d.renewalTermMonths} months` : ''}` : 'no';
+  const base = `<div class="grid">${kvn('Start', d.start, s.start)}${kvn('Term', term)}${kvn('Tacit renewal', renew)}${kvn('Notice period', notice)}</div>`;
+  if (c.kind !== 'contract') return base;
+  const canEdit = (me?.roles || []).some((r) => r === 'procurement' || r === 'admin');
+  return `${base}<div class="grid">${kvn(d.renewals ? 'Current period ends' : 'Ends', d.end || 'not found', s.end || 'no end date or term in the contract')}${kvn('Notice deadline', d.noticeDeadline || '—', s.notice || 'no notice period found')}${kvn('Start tender', d.tenderStart || '—', s.tender)}</div>
+    ${canEdit && d.end ? `<form id="leadForm" class="toolbar"><label>Tender lead time for this contract <input name="lead" type="number" min="0" max="36" step="1" style="width:5em" value="${c.tenderLeadMonths ?? ''}" placeholder="default"> months</label> <button class="ghost">Save</button> <span class="muted" id="leadSaved">Empty = the default in Settings.</span></form>` : ''}`;
+}
+document.addEventListener('submit', async (e) => {
+  if (e.target.id !== 'leadForm') return;
+  e.preventDefault();
+  const v = e.target.lead.value;
+  try { await api(`contracts/${qs().get('id')}`, { method: 'PATCH', body: JSON.stringify({ tenderLeadMonths: v === '' ? null : Number(v) }) }); render(); }
+  catch (err) { $('#leadSaved').textContent = err.message; }
+});
+const kvn = (k, v, note) => `<div class="card kpi"><span>${esc(k)}</span><b style="font-size:16px">${esc(v ?? '—')}</b>${note ? `<span class="muted small">${esc(note)}</span>` : ''}</div>`;
 const kv = (k, v) => `<div class="card kpi"><span>${esc(k)}</span><b style="font-size:16px">${esc(v ?? '—')}</b></div>`;
 const obligationsTable = (o) => (o.length ? `<div class="wrap"><table><tr><th>Due</th><th>What</th><th>Site</th><th></th></tr>${o.map((x) => `<tr><td>${esc(x.dueDate)}</td><td>${x.ContractId ? `<a href="#/contract?id=${x.ContractId}">${esc(x.title)}</a>` : esc(x.title)}</td><td>${esc(x.Site?.name || '')}</td><td>${x.id ? `<button class="ghost" data-done="${x.id}">Done</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="muted">Nothing due.</p>');
-const renewalsTable = (r) => (r.length ? `<div class="wrap"><table><tr><th>Supplier</th><th>Utility</th><th>Notice deadline</th><th class="n">Days left</th><th>Ends</th><th>Tacit renewal</th></tr>${r.map((x) => `<tr><td><a href="#/contract?id=${x.id}">${esc(x.supplier)}</a></td><td>${esc(x.utility)}</td><td>${esc(x.noticeDeadline)}</td><td class="n">${pill(x.daysToNotice, x.daysToNotice < 30 ? 'high' : x.daysToNotice < 90 ? 'medium' : 'low')}</td><td>${esc(x.endDate)}</td><td>${x.autoRenewal ? 'yes' : 'no'}</td></tr>`).join('')}</table></div>` : '<p class="muted">No contracts ending in this horizon.</p>');
+const renewalsTable = (r) => (r.length ? `<div class="wrap"><table><tr><th>Supplier</th><th>Utility</th><th>Notice deadline</th><th class="n">Days left</th><th>Ends</th><th>Tacit renewal</th></tr>${r.map((x) => `<tr><td><a href="#/contract?id=${x.id}">${esc(x.supplier)}</a></td><td>${esc(x.utility)}</td><td title="${esc(x.sources?.notice || '')}">${x.noticeKnown === false ? `<span class="muted">no notice period found</span>` : esc(x.noticeDeadline)}</td><td class="n">${pill(x.daysToNotice, x.daysToNotice < 30 ? 'high' : x.daysToNotice < 90 ? 'medium' : 'low')}</td><td title="${esc(x.sources?.end || '')}">${esc(x.endDate)}${x.renewals ? ` <span class="muted small">renewed ${x.renewals}×</span>` : x.sources?.end?.startsWith('calculated') ? ' <span class="muted small">calculated</span>' : ''}</td><td>${x.autoRenewal ? 'yes' : 'no'}</td></tr>`).join('')}</table></div>` : '<p class="muted">No contracts ending in this horizon.</p>');
 // Charts take colour, type and grid from the brand tokens (brand.css), so they
 // follow light/dark and a rebrand without touching this file.
 function chart(id, cfg) {

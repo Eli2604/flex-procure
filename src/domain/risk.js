@@ -5,6 +5,7 @@
 
 import { indexedShare } from './pricing.js';
 import { scoreClauses } from './clauses.js';
+import { contractDates } from './obligations.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -36,10 +37,10 @@ export function scoreContractRisk(c, ctx = {}) {
 
   // 3. Renewal trap: tacit renewal with a notice deadline coming up.
   if (c.autoRenewal) {
-    const end = c.endDate ? new Date(c.endDate) : null;
-    const notice = (c.noticePeriodDays ?? 0) * DAY;
+    const dates = contractDates(c, now);
+    const end = dates.end ? new Date(dates.end) : null;
     if (end) {
-      const deadline = new Date(+end - notice);
+      const deadline = new Date(dates.noticeDeadline || dates.end);
       const days = Math.round((deadline - now) / DAY);
       if (days < 0 && end > now) add('renewal_missed', 20, 'Notice deadline has passed; the contract will renew tacitly.');
       else if (days <= 90) add('renewal_due', 20 - Math.max(0, days) / 6,

@@ -235,3 +235,8 @@ body.anon .pagehead { display: none; }
   .util span { display: none; }
   .acct-pop { position: fixed; inset: auto 12px 12px; width: auto; top: 76px; max-height: none; }
 }
+
+/* Settings → Deadlines & renewals */
+.deadline-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px 22px; margin: 10px 0 4px; }
+.deadline-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.deadline-form .inline { display: flex; align-items: center; gap: 6px; font-weight: 400; }

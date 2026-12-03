@@ -25,7 +25,7 @@ const energy = (price) => ({ name: 'Energie', kind: 'fixed', unit: 'EUR/MWh', un
 const fee = (name, eurMonth) => ({ name, kind: 'fee', unit: 'EUR/month', unitPrice: eurMonth, index: null, coefficient: null, adder: null, volumeShare: null, formula: null });
 const terms = (supplier, ean, x) => ({
   reference: null, utility: 'electricity', supplier, offeredAt: null, validUntil: null, signedAt: null,
-  startDate: null, endDate: null, autoRenewal: false, renewalTermMonths: null, noticePeriodDays: 60,
+  startDate: null, endDate: null, autoRenewal: false, termMonths: null, renewalTermMonths: null, noticePeriodDays: 60, noticePeriodMonths: null,
   earlyTerminationFee: null, unilateralPriceChange: false, takeOrPay: false, contractedVolumeMWh: null, contractedVolumeM3: null,
   volumeTolerancePct: null, capacityKVA: null, eanCodes: [ean], priceComponents: [], hedges: [], priceFixWindows: [],
   paymentTermsDays: 30, advanceAmount: null, advanceFrequency: null, slaTerms: null, keyTerms: [], otherObligations: [], clauses: [], ...x,

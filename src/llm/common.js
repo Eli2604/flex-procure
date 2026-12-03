@@ -8,7 +8,8 @@ Rules:
 - Copy numbers exactly as printed; convert decimal commas to points. Amounts in EUR. Dates ISO YYYY-MM-DD.
 - Never invent a value. Unknown → null, and add a warning if it matters (e.g. no end date on a contract).
 - Price formulas: split into components. "0,1 × Belpex + 1,2 c€/kWh" → kind=indexed, index=BELPEX, coefficient=0.1, adder=1.2, unit=EUR/kWh ... only when the unit arithmetic is unambiguous; otherwise copy into formula and add a warning.
-- Notice periods in days (1 month = 30, 3 months = 90).
+- Notice periods: as printed. In months ("3 maanden", "3 months") → contract.noticePeriodMonths; in days or weeks → contract.noticePeriodDays (weeks × 7). Never convert months to days.
+- Contract duration: endDate only when a date is printed; the term ("for 3 years", "looptijd 36 maanden") → contract.termMonths; each tacit renewal period → contract.renewalTermMonths.
 - EAN codes are 18 digits starting with 54.
 - For contracts and offers, list EVERY clause of commercial or legal consequence in contract.clauses — volume commitments and tolerance bands, exclusivity, renewal, notice, termination and its fees, price changes and indexation, caps, liability, penalties, payment terms, guarantees, assignment, governing law, disputes, force majeure, confidentiality, audit — one entry per clause, with the article number, a verbatim excerpt (≤ 400 characters) and a one-sentence plain summary. Do not merge different clauses into one entry.
 - Invoices: one entry per printed line in invoice.lines (do not total lines up yourself).
@@ -42,6 +43,7 @@ export function parseExtraction(text, schema = DocumentExtraction) {
     json.customFields ??= [];
     json.works ??= null;
     if (json.contract && !Array.isArray(json.contract.clauses)) json.contract.clauses = [];
+    if (json.contract) { json.contract.termMonths ??= null; json.contract.noticePeriodMonths ??= null; }
   }
   const parsed = schema.safeParse(json);
   if (!parsed.success) throw new ExtractionError(`Schema mismatch: ${parsed.error.issues[0]?.path?.join('.')} ${parsed.error.issues[0]?.message}`, 'schema');

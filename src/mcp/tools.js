@@ -43,7 +43,7 @@ export const TOOLS = [
     run: () => Invoice.findAll({ where: { verificationStatus: 'differs' }, attributes: ['id', 'number', 'supplierName', 'periodStart', 'periodEnd', 'totalExclVat', 'verification', 'SiteId'] }) },
   { name: 'upcoming_deadlines', description: 'Open obligations (notice deadlines, contract ends, price-fix windows, offer expiry, warranty end) within N days, and the renewal timeframe.',
     input: { days: z.number().int().default(90) },
-    run: async ({ days }) => ({ obligations: await insights.upcomingObligations(days), renewals: await insights.renewals({ horizonDays: Math.max(days, 365) }) }) },
+    run: async ({ days }) => ({ obligations: await insights.upcomingObligations(days), renewals: await insights.renewals({ horizonDays: days ? Math.max(days, 365) : null }) }) },
   { name: 'supplier_scorecards', description: 'Supplier performance: invoice accuracy, timeliness, disputes, competitiveness, responsiveness.', input: {},
     run: () => insights.supplierScorecards() },
   { name: 'procurement_recommendation', description: 'Procurement advice for a site and utility from market evolution, the site profile and planned investments in the EMS, and the current contract.',

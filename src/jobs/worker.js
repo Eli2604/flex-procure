@@ -5,6 +5,8 @@ import { listFolder, readFile, moveTo, mimeFor, ensureCustomerFolders } from '..
 import { ingest } from '../ingest/pipeline.js';
 import { Obligation, Contract, Site, Customer, WatchFolder } from '../db/models.js';
 import { dueReminders } from '../domain/obligations.js';
+import { syncAllObligations } from '../services/deadlines.js';
+import { deadlineSettings } from '../services/settings.js';
 import { notify } from '../notify/index.js';
 import { ems, checkEmsSchema } from '../ems/client.js';
 import { recommendation } from '../services/insights.js';
@@ -64,8 +66,9 @@ export async function pollNextcloud() {
 }
 
 export async function remindObligations() {
+  await syncAllObligations(); // tacit renewals roll on; settings changes move the dates
   const open = await Obligation.findAll({ where: { done: false }, include: [Contract, Site] });
-  const due = dueReminders(open.map((o) => o.get({ plain: true })));
+  const due = dueReminders(open.map((o) => o.get({ plain: true })), new Date(), (await deadlineSettings()).reminderDays);
   for (const d of due) {
     const o = open.find((x) => x.id === d.id);
     if (o.lastReminderDays === d.daysLeft) continue;

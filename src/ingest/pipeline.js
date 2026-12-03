@@ -14,7 +14,8 @@ import {
 import { extractDocument } from '../llm/extract.js';
 import { scoreContractRisk } from '../domain/risk.js';
 import { scoreClauses } from '../domain/clauses.js';
-import { deriveObligations } from '../domain/obligations.js';
+import { deriveObligations, DATE_KINDS } from '../domain/obligations.js';
+import { syncContractObligations } from '../services/deadlines.js';
 import { notify } from '../notify/index.js';
 import { verifyInvoiceRecord } from '../services/verification.js';
 import { toReadable } from './convert.js';
@@ -122,9 +123,12 @@ async function persistTyped(doc, x, site) {
         riskScore: risk.score, riskLevel: risk.level, riskFactors: risk.factors, clauseRisks: scoreClauses(t.clauses || []),
       });
       for (const o of deriveObligations({ ...t, id: c.id, supplier: supplier?.name })) {
-        if (x.docType === 'offer' && !['offer_expiry'].includes(o.kind)) continue;
+        // Offers: only the expiry. Contracts: everything except the calculated dates, which
+        // syncContractObligations adds (and keeps in step with renewals and settings).
+        if (x.docType === 'offer' ? o.kind !== 'offer_expiry' : DATE_KINDS.includes(o.kind)) continue;
         await Obligation.create({ ...o, ContractId: c.id, SiteId: site?.id });
       }
+      if (x.docType === 'contract') await syncContractObligations(c);
       return c;
     }
     case 'invoice':

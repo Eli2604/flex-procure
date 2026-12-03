@@ -19,6 +19,9 @@ import { ROLES, ROUTING } from '../notify/index.js';
 import { status as jobStatus, pollNextcloud, syncSites } from '../jobs/worker.js';
 import { config } from '../config.js';
 import { emsStatus } from '../ems/client.js';
+import { contractDates } from '../domain/obligations.js';
+import { deadlineSettings, saveDeadlineSettings } from '../services/settings.js';
+import { syncContractObligations, syncAllObligations } from '../services/deadlines.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -114,13 +117,25 @@ export function createApp() {
   }))));
   r.get('/api/contracts/:id', wrap(async (req, res) => {
     const c = await Contract.findByPk(req.params.id, { include: [Site, Document, Obligation, Invoice] });
-    return c ? res.json(c) : res.status(404).end();
+    if (!c) return res.status(404).end();
+    // The dates that matter now (end, notice, tender start), with how each was found.
+    const p = c.get({ plain: true });
+    const dates = contractDates({ ...(p.terms || {}), ...p }, new Date(), await deadlineSettings());
+    res.json({ ...p, dates });
   }));
   r.patch('/api/contracts/:id', requireRole('procurement'), wrap(async (req, res) => {
     const c = await Contract.findByPk(req.params.id);
     if (!c) return res.status(404).end();
     const { status, kind, SiteId } = req.body;
     await c.update({ status, kind, SiteId });
+    // Per-contract tender lead time (months before the end); null = the Settings default.
+    if ('tenderLeadMonths' in req.body) {
+      const v = req.body.tenderLeadMonths;
+      const n = v === null || v === '' ? null : Number(v);
+      if (n !== null && !(Number.isInteger(n) && n >= 0 && n <= 36)) return res.status(400).json({ error: 'tender lead time: whole months from 0 to 36' });
+      await c.update({ tenderLeadMonths: n });
+      if (c.kind === 'contract') await syncContractObligations(c);
+    }
     res.json(c);
   }));
 
@@ -172,7 +187,7 @@ export function createApp() {
   }));
 
   // ── renewals / obligations / suppliers / recommendations / assets ──
-  r.get('/api/renewals', wrap(async (req, res) => res.json(await insights.renewals({ horizonDays: int(q(req, 'days')) || 365, ...scopeOf(req) }))));
+  r.get('/api/renewals', wrap(async (req, res) => res.json(await insights.renewals({ horizonDays: int(q(req, 'days')) || null, ...scopeOf(req) }))));
   r.get('/api/obligations', wrap(async (req, res) => res.json(await insights.upcomingObligations(int(q(req, 'days')) || 90, scopeOf(req)))));
   r.post('/api/obligations/:id/done', wrap(async (req, res) => { await Obligation.update({ done: true }, { where: { id: req.params.id } }); res.json({ ok: true }); }));
   r.get('/api/suppliers', wrap(async (req, res) => res.json(await insights.supplierScorecards(scopeOf(req)))));
@@ -200,6 +215,13 @@ export function createApp() {
     }
     await u.update({ channels: { email: channels.email, inapp: channels.inapp, ems: channels.ems }, docTypes });
     res.json({ ok: true });
+  }));
+  // Settings → Deadlines & renewals (everyone reads; admins change, which moves the dates).
+  r.get('/api/settings/deadlines', wrap(async (_req, res) => res.json(await deadlineSettings())));
+  r.put('/api/settings/deadlines', requireRole('admin'), wrap(async (req, res) => {
+    const r2 = await saveDeadlineSettings(req.body || {});
+    if (!r2.ok) return res.status(400).json({ error: r2.error });
+    res.json({ ...r2.settings, sync: await syncAllObligations() });
   }));
   r.get('/api/users', requireRole('admin'), wrap(async (_req, res) => res.json(await AppUser.findAll({ attributes: { exclude: ['passwordHash'] } }))));
   r.post('/api/users', requireRole('admin'), wrap(async (req, res) => {

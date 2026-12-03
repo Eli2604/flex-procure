@@ -10,7 +10,8 @@ import { compareOffers, offersForPeriod, offerTimeline, latestPerSupplier } from
 import { budgetSummary } from '../domain/budget.js';
 import { supplierScorecard } from '../domain/suppliers.js';
 import { recommendProcurement } from '../domain/recommendations.js';
-import { renewalTimeframe } from '../domain/obligations.js';
+import { renewalTimeframe, withoutEndDate } from '../domain/obligations.js';
+import { deadlineSettings } from './settings.js';
 import { ems } from '../ems/client.js';
 
 const plain = (rows) => rows.map((r) => r.get({ plain: true }));
@@ -130,12 +131,19 @@ export async function supplierScorecards(scope = {}) {
   })).sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
 }
 
-export async function renewals({ horizonDays = 365, ...scope } = {}) {
+/** Renewal timeframe; horizon defaults to Settings → Deadlines & renewals. */
+export async function renewals({ horizonDays, ...scope } = {}) {
+  const s = await deadlineSettings();
   const contracts = plain(await Contract.findAll({ where: { kind: 'contract', status: 'active', ...(await scopeWhere(scope)) } })).map(flatten);
-  return renewalTimeframe(contracts, new Date(), horizonDays);
+  const now = new Date();
+  const days = horizonDays || Math.round((+addMonthsUtc(now, s.renewalHorizonMonths) - +now) / 864e5);
+  const rows = renewalTimeframe(contracts, now, days, s);
+  return { horizonDays: days, horizonMonths: horizonDays ? null : s.renewalHorizonMonths, rows, withoutEndDate: withoutEndDate(contracts, now, s) };
 }
+const addMonthsUtc = (d, m) => { const x = new Date(d); x.setUTCMonth(x.getUTCMonth() + m); return x; };
 
-export async function upcomingObligations(days = 90, scope = {}) {
+export async function upcomingObligations(days, scope = {}) {
+  days ||= (await deadlineSettings()).overviewDays;
   const until = new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
   const where = { done: false, dueDate: { [Op.lte]: until }, ...(await scopeWhere(scope, { utilityField: null })) };
   if (scope.utility) where['$Contract.utility$'] = scope.utility;
@@ -166,9 +174,10 @@ export async function dashboard(scope = {}) {
   const [docs, review, offers, contracts, differing, obligations] = await Promise.all([
     Document.count({ where: dw }), Document.count({ where: { ...dw, status: { [Op.in]: ['review', 'failed'] } } }),
     Contract.count({ where: { ...w, kind: 'offer', status: 'offered' } }), Contract.count({ where: { ...w, kind: 'contract', status: 'active' } }),
-    Invoice.count({ where: { ...w, verificationStatus: 'differs' } }), upcomingObligations(60, scope),
+    Invoice.count({ where: { ...w, verificationStatus: 'differs' } }), upcomingObligations(null, scope),
   ]);
-  return { docs, review, offers, contracts, differing, obligations: obligations.slice(0, 10), renewals: await renewals({ horizonDays: 365, ...scope }) };
+  const { overviewDays } = await deadlineSettings();
+  return { docs, review, offers, contracts, differing, obligationDays: overviewDays, obligations: obligations.slice(0, 10), renewals: (await renewals(scope)).rows };
 }
 
 const monthIn = (m, s, e) => s && e && m >= String(s).slice(0, 7) && m <= String(e).slice(0, 7);
