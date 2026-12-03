@@ -9,7 +9,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config } from '../config.js';
 import {
-  Document, Customer, Site, Supplier, Contract, Invoice, Advance, Asset, Receipt, BankTransaction, Obligation, WorksQuote,
+  Document, Customer, Site, Supplier, Contract, Invoice, Advance, Asset, Receipt, BankTransaction, Obligation, WorksQuote, EquipmentQuote,
 } from '../db/models.js';
 import { extractDocument } from '../llm/extract.js';
 import { scoreContractRisk } from '../domain/risk.js';
@@ -161,6 +161,15 @@ async function persistTyped(doc, x, site) {
         reference: w.quoteReference, quotedAt: w.quotedAt, validUntil: w.validUntil, startDate: w.startDate, durationDays: w.durationDays,
         scope: w.scope, siteAddress: w.siteAddress, lines: w.lines, totalExclVat: w.totalExclVat, vatRate: w.vatRate,
         paymentTerms: w.paymentTerms, warrantyMonths: w.warrantyMonths,
+      });
+    }
+    case 'equipment_quote': {
+      const q = x.equipment;
+      if (!q) return null;
+      return EquipmentQuote.create({
+        ...base, kind: x.industry, supplier: q.supplier, vatNumber: q.vatNumber, reference: q.quoteReference, quotedAt: q.quotedAt,
+        validUntil: q.validUntil, deliveryDate: q.deliveryDate, includesInstallation: q.includesInstallation, items: q.items,
+        totalExclVat: q.totalExclVat, vatRate: q.vatRate, paymentTerms: q.paymentTerms, warrantyMonths: q.warrantyMonths,
       });
     }
     case 'receipt':

@@ -50,7 +50,7 @@
     <symbol id="cat-truck" viewBox="0 0 24 24"><path d="M2 6h12v10H2zM14 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
     <symbol id="cat-tool" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8 6.2 21l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></symbol>
     <symbol id="cat-leaf" viewBox="0 0 24 24"><path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15M5 19l7-7"/></symbol>
-    <!-- Utility icons (#u-<utility>) for the scope panel -->
+    <!-- Utility icons (#u-<utility>) for the header filter -->
     <symbol id="u-all" viewBox="0 0 24 24"><circle cx="7" cy="7" r="3"/><circle cx="17" cy="7" r="3"/><circle cx="7" cy="17" r="3"/><circle cx="17" cy="17" r="3"/></symbol>
     <symbol id="u-electricity" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
     <symbol id="u-gas" viewBox="0 0 24 24"><path d="M12 22a7 7 0 0 0 7-7c0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-4-3 3-5 5-5 8a7 7 0 0 0 7 7z"/></symbol>
@@ -59,6 +59,15 @@
     <symbol id="u-telecom" viewBox="0 0 24 24"><path d="M12 12v9M8.5 21h7M8 8.5a5.5 5.5 0 0 1 8 0M5.2 5.7a9.5 9.5 0 0 1 13.6 0"/><circle cx="12" cy="11.5" r="1"/></symbol>
     <symbol id="u-insurance" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/></symbol>
     <symbol id="u-maintenance" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8 6.2 21l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></symbol>
+    <symbol id="u-fuel" viewBox="0 0 24 24"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16M3 21h13M15 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8l-3-3M7 7h5"/></symbol>
+    <symbol id="u-waste" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></symbol>
+    <symbol id="u-installation_works" viewBox="0 0 24 24"><path d="M2 18h20M4 18v-2a8 8 0 0 1 16 0v2"/><path d="M10 8V5h4v3M12 8v5"/></symbol>
+    <symbol id="u-solar" viewBox="0 0 24 24"><path d="M3 18l3-10h12l3 10z"/><path d="M4.5 13h15M10 8l-1 10M14 8l1 10M12 3v2M7 4l1 1.5M17 4l-1 1.5"/></symbol>
+    <symbol id="u-battery" viewBox="0 0 24 24"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10v4M10 9l-2 3h4l-2 3"/></symbol>
+    <symbol id="u-chp" viewBox="0 0 24 24"><rect x="3" y="9" width="12" height="11" rx="1"/><path d="M15 13h3l3 3v4h-6M7 9V5h4v4M9 13l-1.5 2.5h3L9 18"/></symbol>
+    <symbol id="u-hvac" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="12" cy="12" r="4"/><path d="M12 8v8M8 12h8"/></symbol>
+    <symbol id="u-ev_charging" viewBox="0 0 24 24"><path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h14M9 7l-2 4h4l-2 4M15 10h2a2 2 0 0 1 2 2v3a1.5 1.5 0 0 0 3 0v-5"/></symbol>
+    <symbol id="cat-equipment" viewBox="0 0 24 24"><path d="M3 18l3-10h12l3 10z"/><path d="M4.5 13h15M10 8l-1 10M14 8l1 10"/></symbol>
     <symbol id="i-site" viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5"/><path d="M12 12v9M8.5 15.5 12 12l3.5 3.5"/></symbol>
@@ -70,13 +79,16 @@
 
 <aside class="side" id="side" aria-label="Main navigation">
   <a class="brand" href="#/" title="FleX Procure"><img src="icon.svg" alt=""><span class="label">Fle<span class="x">X</span> <span class="product">Procure</span></span></a>
-  <!-- The SCOPE every page shows: one utility and one site / customer. Filled by app.js. -->
-  <div class="scope" id="scope" aria-label="Scope">
-    <div class="scope-head label">Utility</div>
-    <nav id="utilNav" aria-label="Utility"></nav>
-    <div class="scope-head label">Sites</div>
-    <nav id="siteNav" aria-label="Customer and site"></nav>
-  </div>
+  <nav id="nav" aria-label="Pages">
+    <a data-page="" href="#/" title="Overview"><svg><use href="#i-overview"/></svg><span class="label">Overview</span></a>
+    <a data-page="documents" href="#/documents" title="Documents"><svg><use href="#i-documents"/></svg><span class="label">Documents</span></a>
+    <a data-page="offers" href="#/offers" title="Offers"><svg><use href="#i-offers"/></svg><span class="label">Offers</span></a>
+    <a data-page="budget" href="#/budget" title="Budget"><svg><use href="#i-budget"/></svg><span class="label">Budget</span></a>
+    <a data-page="invoices" href="#/invoices" title="Invoices"><svg><use href="#i-invoices"/></svg><span class="label">Invoices</span></a>
+    <a data-page="renewals" href="#/renewals" title="Renewals"><svg><use href="#i-renewals"/></svg><span class="label">Renewals</span></a>
+    <a data-page="suppliers" href="#/suppliers" title="Suppliers"><svg><use href="#i-suppliers"/></svg><span class="label">Suppliers</span></a>
+    <a data-page="recommendations" href="#/recommendations" title="Advice"><svg><use href="#i-advice"/></svg><span class="label">Advice</span></a>
+  </nav>
   <div class="side-foot">
     <a href="#/notifications" class="notif" title="Notifications"><svg><use href="#i-bell"/></svg><span class="label">Notifications</span><span id="unread"></span></a>
     <a href="#/settings" title="Settings"><svg><use href="#i-settings"/></svg><span class="label">Settings</span></a>
@@ -87,16 +99,13 @@
 <main>
   <header class="pagehead" id="pagehead">
     <div class="crumb" id="crumb"></div>
-    <nav class="tabs" id="nav" aria-label="Pages">
-      <a data-page="" href="#/"><svg><use href="#i-overview"/></svg>Overview</a>
-      <a data-page="documents" href="#/documents"><svg><use href="#i-documents"/></svg>Documents</a>
-      <a data-page="offers" href="#/offers"><svg><use href="#i-offers"/></svg>Offers</a>
-      <a data-page="budget" href="#/budget"><svg><use href="#i-budget"/></svg>Budget</a>
-      <a data-page="invoices" href="#/invoices"><svg><use href="#i-invoices"/></svg>Invoices</a>
-      <a data-page="renewals" href="#/renewals"><svg><use href="#i-renewals"/></svg>Renewals</a>
-      <a data-page="suppliers" href="#/suppliers"><svg><use href="#i-suppliers"/></svg>Suppliers</a>
-      <a data-page="recommendations" href="#/recommendations"><svg><use href="#i-advice"/></svg>Advice</a>
-    </nav>
+    <div class="head-tools">
+      <div class="util" id="utilFilter" role="group" aria-label="Utility"></div>
+      <div class="acct-wrap">
+        <button type="button" class="acct" id="acct" aria-haspopup="dialog" aria-expanded="false" title="Customer and site"></button>
+        <div class="acct-pop" id="acctPop" role="dialog" aria-label="Choose customer and site" hidden></div>
+      </div>
+    </div>
   </header>
   <div id="view"></div>
 </main>

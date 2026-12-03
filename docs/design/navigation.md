@@ -1,6 +1,6 @@
 # Navigation: choosing customer and site
 
-**Decision (3 December 2026): option B, the account menu.**
+**Decision (3 December 2026): option B, the account menu.** Built the same day.
 
 ## Why it changed
 
@@ -32,8 +32,9 @@ utilities into a small filter in the page header.
   - "All customers…" opens a full search across customers, sites, cities and EANs.
 - **Page header:** always names the current customer and site in text next to the avatar,
   so it's clear who you are acting for.
-- **Utilities:** a small segmented filter in the header, listing only the utilities the
-  current customer or site has, with counts.
+- **Filter:** a small segmented filter in the header, grouped as Utilities · Services ·
+  Works · Equipment (solar, CHP/WKK, batteries, heat pumps, EV charging), listing only what
+  the current customer or site has documents for, with counts.
 - **Unchanged:** the scope stays in the link (`?customer=`, `?site=`, `&utility=`) and is
   remembered per browser.
 

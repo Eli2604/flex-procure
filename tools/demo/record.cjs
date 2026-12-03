@@ -13,7 +13,7 @@
 // otherwise overwrite each other's session. Without it the EMS part is a card.
 // Playwright: `npm install playwright@1.49.1` in a scratch folder and set PLAYWRIGHT=<that folder>/node_modules/playwright.
 const { chromium } = require(process.env.PLAYWRIGHT || 'playwright');
-const fs = require('fs'); const path = require('path'); const { execFileSync } = require('child_process');
+const fs = require('fs'); const { FOLDER, ARCH } = require('./scenes.cjs'); const path = require('path'); const { execFileSync } = require('child_process');
 
 const OUT = path.resolve(process.argv[2] || 'demo-video'); const EMS = process.argv[3] || null;
 const APP = process.env.DEMO_URL || 'http://localhost:3160';
@@ -38,6 +38,8 @@ const OVERLAY = `(() => {
   window.demoCard = (h, p, small, icon) => { let c = document.getElementById('demo-card'); if (!h) { if (c) { c.style.opacity = 0; setTimeout(() => c.remove(), 650); } return; }
     if (!c) { c = document.createElement('div'); c.id = 'demo-card'; document.body.appendChild(c); } c.style.opacity = 1;
     c.innerHTML = '<div>' + (icon ? '<img src="' + icon + '" alt="">' : '') + '<h1>' + h + '</h1><p>' + p + '</p>' + (small ? '<small>' + small + '</small>' : '') + '</div>'; };
+  window.demoScene = (html) => { let c = document.getElementById('demo-scene'); if (!html) { if (c) { c.style.opacity = 0; setTimeout(() => c.remove(), 650); } return; }
+    if (!c) { c = document.createElement('div'); c.id = 'demo-scene'; c.style.cssText = 'position:fixed;inset:0;z-index:100002;transition:opacity .6s'; document.body.appendChild(c); } c.style.opacity = 1; c.innerHTML = html; };
   window.demoCursor = (x, y, down) => { cur.style.left = (x - 11) + 'px'; cur.style.top = (y - 11) + 'px'; cur.classList.toggle('down', !!down); };
 })();`;
 
@@ -66,6 +68,9 @@ const OVERLAY = `(() => {
   };
   // A still for the docs, taken from the same page (JPEG, like the other stills).
   const still = async (name) => { const { data } = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 88 }); fs.writeFileSync(path.join(OUT, name + '.jpg'), Buffer.from(data, 'base64')); };
+  const scene = (html) => page.evaluate((h) => window.demoScene(h), html);
+  // EMS pages: wait until loaded and settled; the loading time itself is cut from the video.
+  const emsGo = async (p) => { const t = Date.now() / 1000; await page.goto(EMS + p, { waitUntil: 'load' }); await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {}); await wait(800); skips.push([t + 0.4, Date.now() / 1000 - 0.4]); };
   const scrollTo = (y) => page.evaluate((v) => window.scrollTo({ top: v, behavior: 'smooth' }), y);
 
   // Sign in before recording starts.
@@ -78,7 +83,10 @@ const OVERLAY = `(() => {
     const p2 = await context.newPage(); await p2.goto(`${EMS}/login`);
     await p2.fill('input[type=email], input[name=email]', process.env.EMS_DEMO_USER || 'ci@ems.test');
     await p2.fill('input[type=password]', process.env.EMS_DEMO_PASSWORD || 'demo-showcase');
-    await p2.click('button[type=submit]'); await p2.waitForLoadState('load'); await p2.waitForTimeout(1500); await p2.close();
+    await p2.click('button[type=submit]'); await p2.waitForLoadState('load'); await p2.waitForTimeout(1500);
+    // Warm the pages the video opens, so the server has its caches filled before recording.
+    for (const p of ['/energy/portfolio', '/energy/site/9003']) { await p2.goto(EMS + p, { waitUntil: 'load' }); await p2.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {}); }
+    await p2.close();
   }
   await page.goto(APP); await page.waitForSelector('#login');
   await page.fill('input[name=email]', 'demo@flexprocure.example'); await page.fill('input[name=password]', 'demo-showcase');
@@ -86,108 +94,109 @@ const OVERLAY = `(() => {
   await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: W, maxHeight: H, everyNthFrame: 1 });
 
   // 0. Title
-  await card('Fle<span class="x">X</span> Procure', 'Contracts, offers and invoices —<br>checked against your real energy data.', 'A companion to the FleX EMS · shown with demo data');
-  await wait(4200); await card(null); await wait(800);
-
-  // 1. Overview across all customers
-  await cap('Every energy contract in one place', 'Open offers, notice deadlines and invoices that don\'t add up — across all customers.');
-  await wait(4200);
-
-  // 2. Scope on the left
-  await cap('Pick a site, every page follows', 'Utility and site on the left; the pages are tabs.');
-  await point('#utilNav a[title="Electricity"]'); await wait(900);
-  await point('#siteNav a.site[title="Antwerpen brewhouse"]'); await wait(2400);
-
-  // 3. Documents
-  await point('#nav a[data-page="documents"]'); await wait(700);
-  await cap('Drop it, and it\'s read', 'PDF, Word or a photo — here or in the customer\'s Nextcloud folder. Classified, extracted and filed by AI (local Ollama or Claude).');
-  await wait(4200);
-  await point('.chips a.chip[href*="type=offer"]'); await wait(2600);
-
-  // 4. Offer comparison
-  await point('#nav a[data-page="offers"]'); await wait(900);
-  await cap('Offers compared on this site\'s own volume', 'Priced on the consumption the EMS measured, scored on price, contract risk and supplier service.');
+  await card('Procurement, <span class="x">made easy</span>', 'Drop a document. FleX Procure reads it, checks it against<br>real energy data from the EMS, and tells you what to do.', 'FleX Procure + FleX EMS · shown with demo data');
   await wait(4500);
-  await scrollTo(520); await wait(1200);
-  await cap('Offers through time', 'A re-issued offer replaces the earlier one from the same supplier.');
-  await wait(3500); await scrollTo(0); await wait(700);
 
-  // 5. Clause review of the cheapest-looking offer
+  // 1. A file lands in the customer's folder
+  await scene(FOLDER); await card(null); await wait(7600);
+
+  // 2. How it fits together
+  await scene(ARCH); await wait(8200);
+  await scene(null); await wait(600);
+
+  // 3. Overview, then pick a customer like an account
+  await cap('Everything in one place', 'Contracts, open offers, deadlines and invoices that don’t add up, across all customers.');
+  await wait(3800);
+  await point('#acct'); await wait(900);
+  await cap('Switch customers like accounts', 'Recent customers first; search by customer, site, town or EAN.');
+  await wait(1800);
+  await point('.acct-pop .it:has-text("Brouwerij De Kade")'); await wait(1600);
+  await point('#acct'); await wait(500); await point('#acctSites'); await wait(1200);
+  await point('.acct-pop .it:has-text("Antwerpen brewhouse")'); await wait(1600);
+  await cap('Utilities, works and equipment', 'The header filter only shows what this site actually buys.');
+  await point('#utilFilter a:has-text("CHP")', false); await wait(2600);
+
+  // 4. The document that was just dropped
+  await point('#nav a[data-page="documents"]'); await wait(900);
+  await point('.chips a.chip:has-text("Equipment quote")'); await wait(1200);
+  await point('a:has-text("Kraftwerk Systems")'); await wait(1000);
+  await cap('Read line by line', 'Supplier, items with kW, delivery, installation and warranty: ready to compare and approve.');
+  await page.locator('h2:has-text("Equipment quote")').scrollIntoViewIfNeeded(); await wait(4800);
+
+  // 5. Offer comparison
+  await point('#nav a[data-page="offers"]'); await wait(900);
+  await cap('Offers compared on this site’s own volume', 'Priced on what the EMS measured, scored on price, contract risk and supplier service.');
+  await wait(4500);
+
+  // 6. Clause review of the cheapest-looking offer
   await point('a[href^="#/contract"]:has-text("Nordwind Power")'); await wait(1000);
-  await cap('Cheapest isn\'t safest', 'Every clause scored from the customer\'s side — take-or-pay, exit fees, tacit renewal — with what to ask for.');
-  await page.locator('h2:has-text("Clause review")').scrollIntoViewIfNeeded(); await wait(5500);
+  await cap('Cheapest isn’t safest', 'Every clause scored from the customer’s side, with what to ask for.');
+  await page.locator('h2:has-text("Clause review")').scrollIntoViewIfNeeded(); await wait(5000);
 
-  // 6. Accept the best offer → the EMS gets the contract
+  // 7. Accept the best offer → the EMS gets the contract
   await page.goBack(); await wait(1200); await scrollTo(0);
   await point('a[href^="#/contract"]:has-text("Helios Stroom")'); await wait(1000);
-  await cap('Accept → the EMS knows', 'Accepting writes the new contract into the EMS for this site, so it optimises and prices with it from day one.');
+  await cap('Accept, and the EMS knows', 'The new contract is written into the EMS over MCP, so it optimises with it from day one.');
   await wait(1500);
-  await point('#emsAct'); await wait(3200);
-  await cap('Recorded in the EMS', 'Created over the EMS\'s own MCP interface, within the customer\'s organisation and roles.');
-  await wait(3500);
+  await point('#emsAct'); await wait(4200);
 
-  // 7. Invoices, line by line
+  // 8. Invoices, line by line
   await point('#nav a[data-page="invoices"]'); await wait(900);
-  await cap('Invoices as results, not a pile', 'Every line checked against the contract and the meter data in the EMS.');
-  await wait(2200);
-  await point('.chips a.chip:has-text("Differs")'); await wait(1500);
+  await point('.chips a.chip:has-text("Differs")'); await wait(1300);
   await point('a:has-text("VOL-26-0008")'); await wait(1200);
-  await cap('Billed 12% more than the meter measured', 'An estimated reading, caught line by line — with the amount to claim back.');
-  await page.locator('#lines').scrollIntoViewIfNeeded(); await wait(5000);
+  await cap('Billed 12% more than the meter measured', 'An estimated reading, caught line by line, with the amount to claim back.');
+  await page.locator('#lines').scrollIntoViewIfNeeded(); await wait(4800);
 
-  // 8. Budget
+  // 9. Budget, renewals
   await point('#nav a[data-page="budget"]'); await wait(1200);
-  await cap('Budget vs actual, explained', 'What usage and market prices added — not just a red number.');
-  await wait(4200);
-  await point('.seg a:has-text("Volume")'); await wait(1200);
-  await cap('Volume vs what is contracted', 'Measured by the EMS, against the contract\'s volume and its tolerance band.');
-  await wait(4200);
-
-  // 9. Renewals + advice
-  await point('#nav a[data-page="renewals"]'); await wait(900);
-  await cap('No silent renewals', 'Notice deadlines from every contract, reminded to the right people by mail and in the EMS.');
+  await cap('Budget vs actual, explained', 'What usage and market prices added, against what is contracted.');
   await wait(4000);
-  await point('#nav a[data-page="recommendations"]'); await wait(1000);
-  await cap('Procurement advice', 'From the EMS: market forwards, the site\'s measured profile and planned investments like solar.');
-  await wait(4500); await cap(null);
+  await point('#nav a[data-page="renewals"]'); await wait(900);
+  await cap('No silent renewals', 'Every notice deadline, reminded to the right people.');
+  await wait(3600); await cap(null);
 
   // 10. The EMS, for the same customer
   if (EMS) {
-    await card('+ the FleX EMS', 'Same customer, the energy side: it measures, forecasts and optimises every site —<br>and gives FleX Procure the numbers to check every euro.', 'Signed in as the demo customer Brouwerij De Kade');
-    await wait(3800);
-    await page.goto(`${EMS}/energy/portfolio`, { waitUntil: 'load' }); await card(null); await wait(2500);
-    await cap('Every site on one map', 'Status, solar, grid offtake and the market right now — for this customer’s sites.');
-    await wait(3000); await still('ems-map'); await wait(1500);
-    await page.goto(`${EMS}/energy/site/9003`, { waitUntil: 'load' }); await wait(1500);
-    await cap('How the site is built', 'Grid connection, solar, battery, heat pump and chargers — the model the optimiser plans with.');
-    await page.locator('h2:has-text("Site view")').first().scrollIntoViewIfNeeded(); await page.evaluate(() => window.scrollBy(0, -90)); await wait(5200);
+    await card('+ the FleX EMS', 'Same customer, the energy side: it measures, forecasts and optimises every site,<br>and gives FleX Procure the numbers to check every euro.', 'Signed in as the demo customer Brouwerij De Kade');
+    await wait(3600);
+    await emsGo('/energy/portfolio'); await card(null); await wait(1800);
+    await cap('Every site on one map', 'Status, solar, grid offtake and the market right now.');
+    await wait(2800); await still('ems-map'); await wait(1200);
+    await emsGo('/energy/site/9003');
+    await page.waitForFunction(() => /\d/.test(document.getElementById('liveSitePowerVal')?.textContent || ''), null, { timeout: 30000 }).catch(() => console.warn('no live reading on the site page'));
+    await cap('Live, every ten seconds', 'Grid, solar, battery, heat pump and chargers, as the site runs.');
+    await wait(3800); await still('ems-live');
+    await cap('How the site is built', 'The model the optimiser plans with.');
+    await page.locator('h2:has-text("Site view")').first().scrollIntoViewIfNeeded(); await page.evaluate(() => window.scrollBy(0, -90)); await wait(4600);
     await point('#tabBtn-charts'); await wait(1200);
     await cap('The next 24 hours, planned', 'Solved per quarter-hour against day-ahead prices.');
-    await point('button:has-text("Run optimizer")'); await wait(9000);
+    const t1 = Date.now() / 1000;
+    await point('button:has-text("Run optimizer")');
+    await page.locator('text=prices from').first().waitFor({ timeout: 60000 }).catch(() => {});
+    skips.push([t1 + 2, Date.now() / 1000]);
     await page.locator('text=prices from').first().scrollIntoViewIfNeeded(); await page.evaluate(() => window.scrollBy(0, 260)); await wait(700);
-    await cap('Charge on midday solar, discharge into the evening peak', 'Battery, heat pump and chargers planned together — and the EMS shows its working.');
-    await wait(2500); await still('ems-schedule'); await wait(2700);
+    await cap('Charge on midday sun, discharge into the evening peak', 'Battery, heat pump and chargers planned together.');
+    await wait(2500); await still('ems-schedule'); await wait(2400);
     await point('#opsChatBubble'); await wait(900);
-    await cap('Ask the agents', 'AI agents with the EMS’s own tools: schedules, prices, assets.');
+    await cap('Ask the agents', 'AI agents using the EMS’s own tools: schedules, prices, assets.');
     const before = await page.locator('#opsChatMessages > *').count();
     await page.locator('#opsChatInput').pressSequentially(process.env.EMS_DEMO_QUESTION || 'Why does the battery charge around midday and discharge in the evening?', { delay: 28 });
     await wait(500); await page.keyboard.press('Enter');
     const t0 = Date.now() / 1000;
-    await page.waitForFunction((n) => document.querySelectorAll('#opsChatMessages > *').length >= n + 2 || /Error/.test(document.getElementById('opsChatStatus').textContent), before, { timeout: 240000 }).catch(() => console.warn('no agent answer'));
+    await page.waitForFunction((n) => document.querySelectorAll('#opsChatMessages > *').length >= n + 2 || /Error/.test(document.getElementById('opsChatStatus').textContent), before, { timeout: 300000 }).catch(() => console.warn('no agent answer'));
     skips.push([t0 + 1.5, Date.now() / 1000]); // the model's thinking time, cut from the video
-    // Show the answer and its chart, not the evidence table under it.
     await page.evaluate((n) => { const m = document.getElementById('opsChatMessages'); const ans = m.children[n + 1]; if (ans) m.scrollTop = ans.offsetTop - m.offsetTop - 8; }, before);
-    await wait(3000); await still('ems-agent'); await wait(4500);
+    await wait(3000); await still('ems-agent'); await wait(4200);
     await cap(null);
   } else {
-    await card('+ the FleX EMS', 'Measured energy, market prices and site plans come from the EMS —<br>FleX Procure turns them into better contracts.', ''); await wait(4500);
+    await card('+ the FleX EMS', 'Measured energy, market prices and site plans come from the EMS,<br>and FleX Procure turns them into better contracts.', ''); await wait(4500);
   }
 
-  // 11. MCP + close
-  await card('Ask it, too', '“Which invoices differ this month?” · “When must we cancel Voltara?”<br>Every screen is also an MCP tool for your AI assistant.', 'Open WebUI · Claude · any MCP client');
-  await wait(4800);
-  await card('Fle<span class="x">X</span> Procure', 'Contract registration · offer comparison · clause risk ·<br>invoice verification · budgets · renewals · advice', 'Node.js · MariaDB · Ollama / Claude · Nextcloud · MCP · self-hosted on a NAS · demo data');
-  await wait(5000);
+  // 11. Close
+  await card('Ask it, too', '“Which invoices differ this month?” · “When must we cancel Voltara?”<br>Every screen is also an MCP tool, for your assistant and the EMS agents.', 'Open WebUI · Claude · any MCP client');
+  await wait(4600);
+  await card('Procurement, <span class="x">made easy</span>', 'Contracts · offers · clauses · invoices · equipment · budgets · renewals<br>read by an LLM, checked by rules, connected over MCP.', 'Node.js · MariaDB · Ollama / Claude · Nextcloud · MCP · self-hosted beside the EMS · demo data');
+  await wait(5200);
 
   await cdp.send('Page.stopScreencast'); await context.close(); await browser.close();
   // Each frame lasts until the next one arrived (the screencast only sends changed frames).

@@ -6,3 +6,4 @@ data/
 *.log
 .deploy.env
 tools/demo/.data/
+tools/demo/.data-ems/

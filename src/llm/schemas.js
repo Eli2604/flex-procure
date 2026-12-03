@@ -11,12 +11,20 @@ import { z } from 'zod';
 // configured fields in `customFields`.
 export const DOC_TYPES = [
   'contract', 'offer', 'invoice', 'advance_payment', 'credit_note', 'bank_statement',
-  'receipt', 'works_quote', 'asset_nameplate', 'installation_picture', 'asset_guarantee', 'correspondence', 'other',
+  'receipt', 'works_quote', 'equipment_quote', 'asset_nameplate', 'installation_picture', 'asset_guarantee', 'correspondence', 'other',
 ];
 export const INDUSTRIES = [
   'electricity', 'gas', 'water', 'heat', 'telecom', 'insurance', 'maintenance', 'installation_works',
-  'fuel', 'waste', 'ev_charging', 'solar', 'battery', 'hvac', 'other',
+  'fuel', 'waste', 'ev_charging', 'solar', 'battery', 'hvac', 'chp', 'other',
 ];
+// How the header filter groups them: what is bought as a supply, as a service, as works, or as
+// equipment for a site (solar panels, a CHP/WKK unit, batteries, heat pumps, chargers).
+export const INDUSTRY_GROUPS = {
+  utilities: ['electricity', 'gas', 'water', 'heat', 'fuel', 'telecom'],
+  services: ['insurance', 'maintenance', 'waste'],
+  works: ['installation_works'],
+  equipment: ['solar', 'battery', 'chp', 'hvac', 'ev_charging'],
+};
 
 // Clause taxonomy for contract review. Borrowed in spirit from CUAD (Atticus
 // Project, CC BY 4.0, 41 clause types) and extended with the terms that drive
@@ -175,6 +183,27 @@ const Works = z.object({
   warrantyMonths: z.number().nullable(),
 });
 
+/** Quote or order for equipment bought for a site: PV panels, inverters, a CHP (WKK) unit, batteries, heat pumps, chargers. */
+const Equipment = z.object({
+  supplier: z.string().nullable(),
+  vatNumber: z.string().nullable(),
+  quoteReference: z.string().nullable(),
+  quotedAt: date,
+  validUntil: date,
+  deliveryDate: date,
+  includesInstallation: z.boolean().nullable().describe('true when placing/commissioning is part of the price'),
+  items: z.array(z.object({
+    description: z.string(), brand: z.string().nullable(), model: z.string().nullable(),
+    quantity: z.number().nullable(), unit: z.string().nullable(), unitPrice: z.number().nullable(), amount: z.number().nullable(),
+    ratedKw: z.number().nullable().describe('Rated power per unit in kW (kWp for PV, kWe for CHP)'),
+    capacityKwh: z.number().nullable().describe('Storage capacity per unit in kWh (batteries)'),
+  })),
+  totalExclVat: money,
+  vatRate: z.number().nullable(),
+  paymentTerms: z.string().nullable(),
+  warrantyMonths: z.number().nullable(),
+});
+
 /**
  * Build the extraction schema for a set of enabled category keys. Built-in
  * categories keep their typed blocks; any key becomes a valid docType.
@@ -198,6 +227,7 @@ export function buildExtractionSchema(typeKeys = DOC_TYPES) {
   bankStatement: BankStatement.nullable(),
   asset: Asset.nullable().describe('Filled for asset_nameplate, installation_picture, asset_guarantee'),
   works: Works.nullable().describe('Filled for works_quote'),
+    equipment: Equipment.nullable().describe('Filled for equipment_quote'),
   customFields: z.array(z.object({ key: z.string(), value: z.string().nullable() }))
     .describe('The extra fields configured for the chosen category (listed in the instructions), one entry per field key'),
   warnings: z.array(z.string()).describe('Anything unreadable, ambiguous or contradictory'),

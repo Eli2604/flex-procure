@@ -12,7 +12,7 @@
 # (llama3.2, for the agent chat) in containers. Needs Node 26 and Docker.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-STATE="$HERE/.data/ems"; mkdir -p "$STATE"
+STATE="$HERE/.data-ems"; mkdir -p "$STATE"   # not under .data: up.sh down wipes that one
 PORT_WEB=3170; PORT_API=3171; PORT_AGENTS=3143; PORT_DB=3317; PORT_LLM=11435
 
 stop_port() { # Windows (Git Bash) and Linux/macOS
@@ -48,11 +48,12 @@ EOF
 set -a; . "$STATE/env"; set +a
 
 echo "▶ containers"
-docker inspect ems-demo-db >/dev/null 2>&1 || docker run -d --name ems-demo-db -p 127.0.0.1:$PORT_DB:3306 \
+docker container inspect ems-demo-db >/dev/null 2>&1 || docker run -d --name ems-demo-db -p 127.0.0.1:$PORT_DB:3306 \
   -e MARIADB_RANDOM_ROOT_PASSWORD=1 -e MARIADB_DATABASE=ems -e MARIADB_USER=demo -e MARIADB_PASSWORD="$DB_PASSWORD" \
   --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s mariadb:11 >/dev/null
-docker inspect ems-demo-ollama >/dev/null 2>&1 || docker run -d --name ems-demo-ollama -p 127.0.0.1:$PORT_LLM:11434 -v ems-demo-ollama:/root/.ollama ollama/ollama:latest >/dev/null
+docker container inspect ems-demo-ollama >/dev/null 2>&1 || docker run -d --name ems-demo-ollama -p 127.0.0.1:$PORT_LLM:11434 -v ems-demo-ollama:/root/.ollama ollama/ollama:latest >/dev/null
 until [ "$(docker inspect -f '{{.State.Health.Status}}' ems-demo-db)" = healthy ]; do sleep 2; done
+until docker exec ems-demo-ollama ollama list >/dev/null 2>&1; do sleep 1; done
 docker exec ems-demo-ollama ollama pull llama3.2 >/dev/null
 
 echo "▶ dependencies"
@@ -60,7 +61,7 @@ echo "▶ dependencies"
 [ -d "$EMS_SRC/Homey - ems/node_modules" ] || (cd "$EMS_SRC/Homey - ems" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
 [ -d "$EMS_SRC/agents/node_modules" ] || (cd "$EMS_SRC/agents" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
 
-wait_health() { for _ in $(seq 1 120); do curl -fsS -m 2 "http://127.0.0.1:$1/health" >/dev/null 2>&1 && return 0; sleep 2; done; echo "✗ :$1 not healthy" >&2; return 1; }
+wait_health() { for _ in $(seq 1 300); do curl -fsS -m 2 "http://127.0.0.1:$1/health" >/dev/null 2>&1 && return 0; sleep 2; done; echo "✗ :$1 not healthy" >&2; return 1; }
 seq_cli() { (cd "$SRV" && node node_modules/sequelize-cli/lib/sequelize "$@"); }
 
 if [ ! -f "$STATE/seeded" ]; then

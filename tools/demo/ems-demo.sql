@@ -31,3 +31,9 @@ SELECT ROUND(75 + 55 * EXP(-POW((h - 8) / 1.6, 2)) + 95 * EXP(-POW((h - 18.5) / 
              + 12 * SIN(d * 1.7) + 6 * SIN(n * 0.37), 2), t, 'BE', NOW(), NOW()
 FROM (SELECT n, DATE_ADD(DATE_SUB(UTC_DATE(), INTERVAL 35 DAY), INTERVAL n * 15 MINUTE) AS t,
              ((n MOD 96) / 4 + 1) AS h, FLOOR(n / 96) AS d FROM q) x;
+
+-- A pretend hub for the brewhouse: ems-live-feed.mjs pushes its live readings and answers as
+-- the hub's local API on 127.0.0.1:3199, so the EMS shows the site online with live values.
+DELETE FROM DeviceLinks WHERE homeyId IN ('demo-hub-9003', '127.0.0.1:3199');
+INSERT INTO DeviceLinks (siteId, tenantId, deviceType, homeyId, apiToken, deviceId, label, createdAt, updatedAt)
+SELECT s.id, s.tenantId, 'home_assistant', '127.0.0.1:3199', 'demo', 'sensor.grid_power', 'Demo hub (recording)', NOW(), NOW() FROM Sites s WHERE s.id = 9003;

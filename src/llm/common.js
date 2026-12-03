@@ -3,7 +3,7 @@ import { DocumentExtraction, buildExtractionSchema } from './schemas.js';
 import { enabledCategories, categoryInstructions } from '../catalog/categories.js';
 
 export const SYSTEM_PROMPT = `You classify and extract data from business documents dropped into a customer's folder by an energy-management company in Belgium (documents are in Dutch, French, English or German).
-Classify the document category (docType) and industry, then fill ONLY the block matching the category (contract/offer → contract; invoice/credit_note → invoice; advance_payment → advance; receipt → receipt; bank_statement → bankStatement; works_quote → works; asset_nameplate/installation_picture/asset_guarantee → asset). Leave other blocks null.
+Classify the document category (docType) and industry, then fill ONLY the block matching the category (contract/offer → contract; invoice/credit_note → invoice; advance_payment → advance; receipt → receipt; bank_statement → bankStatement; works_quote → works; equipment_quote → equipment; asset_nameplate/installation_picture/asset_guarantee → asset). Leave other blocks null.
 Rules:
 - Copy numbers exactly as printed; convert decimal commas to points. Amounts in EUR. Dates ISO YYYY-MM-DD.
 - Never invent a value. Unknown → null, and add a warning if it matters (e.g. no end date on a contract).

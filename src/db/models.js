@@ -161,6 +161,17 @@ export const WorksQuote = sequelize.define('WorksQuote', {
   status: { type: ENUM('received', 'accepted', 'declined', 'expired'), defaultValue: 'received' },
 });
 
+/** Quote or order for equipment bought for a site (PV, CHP/WKK, batteries, heat pumps, chargers). */
+export const EquipmentQuote = sequelize.define('EquipmentQuote', {
+  id,
+  kind: STRING(40), // solar | battery | chp | hvac | ev_charging | other — the document's industry
+  supplier: STRING(200), vatNumber: STRING(40),
+  reference: STRING(120), quotedAt: DATEONLY, validUntil: DATEONLY, deliveryDate: DATEONLY,
+  includesInstallation: BOOLEAN, items: JSONT,
+  totalExclVat: m('totalExclVat'), vatRate: FLOAT, paymentTerms: STRING(200), warrantyMonths: INTEGER,
+  status: { type: ENUM('received', 'accepted', 'declined', 'expired'), defaultValue: 'received' },
+});
+
 /** Document category configuration (Settings → Categories). */
 export const DocCategory = sequelize.define('DocCategory', {
   id,
@@ -212,6 +223,7 @@ Notification.belongsTo(AppUser); AppUser.hasMany(Notification);
 Asset.belongsTo(Contract, { as: 'guarantee' });
 WatchFolder.belongsTo(Customer); WatchFolder.belongsTo(Site);
 WorksQuote.belongsTo(Site); WorksQuote.belongsTo(Document); Site.hasMany(WorksQuote);
+EquipmentQuote.belongsTo(Site); EquipmentQuote.belongsTo(Document); Site.hasMany(EquipmentQuote);
 
 /**
  * Additive migration: sync() creates missing TABLES but never a new column on an

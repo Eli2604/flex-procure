@@ -8,7 +8,7 @@
 
 import { DocCategory } from '../db/models.js';
 
-export const ICONS = ['contract', 'offer', 'invoice', 'credit', 'advance', 'bank', 'receipt', 'works', 'nameplate', 'photo', 'guarantee', 'mail', 'other', 'tag', 'shield', 'truck', 'tool', 'leaf'];
+export const ICONS = ['contract', 'offer', 'invoice', 'credit', 'advance', 'bank', 'receipt', 'works', 'nameplate', 'photo', 'guarantee', 'mail', 'other', 'tag', 'shield', 'truck', 'tool', 'leaf', 'equipment'];
 
 export const BUILTIN_CATEGORIES = [
   { key: 'contract', label: 'Contract', icon: 'contract', roles: ['procurement', 'commercial'], description: 'Signed supply or service agreement' },
@@ -19,6 +19,7 @@ export const BUILTIN_CATEGORIES = [
   { key: 'bank_statement', label: 'Bank statement', icon: 'bank', roles: ['finance'], description: 'Account statement with transactions' },
   { key: 'receipt', label: 'Receipt / purchase', icon: 'receipt', roles: ['finance', 'technical'], description: 'Till receipt or purchase document with items' },
   { key: 'works_quote', label: 'Subcontractor quote', icon: 'works', roles: ['procurement', 'technical'], description: 'Quote from a subcontractor for installation, maintenance or civil works' },
+  { key: 'equipment_quote', label: 'Equipment quote', icon: 'equipment', roles: ['procurement', 'technical'], description: 'Quote or order for equipment for a site: solar panels, inverters, a CHP (WKK) unit, batteries, heat pumps, chargers' },
   { key: 'asset_nameplate', label: 'Asset nameplate', icon: 'nameplate', roles: ['technical'], description: 'Photo of a type plate: brand, model, serial, ratings' },
   { key: 'installation_picture', label: 'Installation picture', icon: 'photo', roles: ['technical'], description: 'Photo of an installation on site' },
   { key: 'asset_guarantee', label: 'Guarantee', icon: 'guarantee', roles: ['technical', 'procurement'], description: 'Warranty certificate or guarantee terms for equipment' },

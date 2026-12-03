@@ -20,7 +20,7 @@ const brewhouse = await site(EAN.brewhouse), warehouse = await site(EAN.warehous
 const dekade = await Customer.findByPk(brewhouse.CustomerId), kade7 = await Customer.findByPk(depot.CustomerId);
 
 // ── building blocks ──
-const blank = { language: 'nl', parties: [], siteHints: [], contract: null, invoice: null, advance: null, receipt: null, bankStatement: null, asset: null, works: null, customFields: [], warnings: [] };
+const blank = { language: 'nl', parties: [], siteHints: [], contract: null, invoice: null, advance: null, receipt: null, bankStatement: null, asset: null, works: null, equipment: null, customFields: [], warnings: [] };
 const energy = (price) => ({ name: 'Energie', kind: 'fixed', unit: 'EUR/MWh', unitPrice: price, index: null, coefficient: null, adder: null, volumeShare: null, formula: null });
 const fee = (name, eurMonth) => ({ name, kind: 'fee', unit: 'EUR/month', unitPrice: eurMonth, index: null, coefficient: null, adder: null, volumeShare: null, formula: null });
 const terms = (supplier, ean, x) => ({
@@ -109,6 +109,18 @@ add(dekade, 'Zonnewerk - offerte PV 120 kWp.pdf', {
     lines: [{ description: 'PV-panelen 300 × 400 Wp', quantity: 300, unit: 'pcs', unitPrice: 165, amount: 49500 }, { description: 'Omvormers 2 × 50 kW', quantity: 2, unit: 'pcs', unitPrice: 6800, amount: 13600 },
       { description: 'Montagestructuur en bekabeling', quantity: 1, unit: 'lot', unitPrice: 21400, amount: 21400 }, { description: 'Installatie, keuring AREI', quantity: 1, unit: 'lot', unitPrice: 12000, amount: 12000 }],
     totalExclVat: 96500, vatRate: 21, paymentTerms: '30% at order, 70% at commissioning', warrantyMonths: 120 },
+});
+add(dekade, 'Kraftwerk Systems - offerte WKK 200 kWe.pdf', {
+  docType: 'equipment_quote', industry: 'chp', title: 'Kraftwerk Systems CHP unit 200 kWe', documentDate: '2026-11-26', siteHints: [EAN.brewhouse, 'Kaaistraat 3, Antwerpen'],
+  summary: 'Quote for a 200 kWe gas-fired CHP (WKK) unit with heat recovery for the brewhouse, delivered and commissioned.',
+  equipment: { supplier: 'Kraftwerk Systems NV', vatNumber: 'BE0999.333.444', quoteReference: 'KS-26-0412', quotedAt: '2026-11-26', validUntil: '2027-02-28', deliveryDate: '2027-05-15',
+    includesInstallation: true,
+    items: [
+      { description: 'WKK-unit, gasmotor met warmterecuperatie', brand: 'Kraftwerk', model: 'KW-200G', quantity: 1, unit: 'pcs', unitPrice: 168000, amount: 168000, ratedKw: 200, capacityKwh: null },
+      { description: 'Buffervat 10 m³', brand: null, model: null, quantity: 1, unit: 'pcs', unitPrice: 14500, amount: 14500, ratedKw: null, capacityKwh: null },
+      { description: 'Plaatsing, aansluiting en indienststelling', brand: null, model: null, quantity: 1, unit: 'lot', unitPrice: 26000, amount: 26000, ratedKw: null, capacityKwh: null },
+    ],
+    totalExclVat: 208500, vatRate: 21, paymentTerms: '40% at order, 60% at commissioning', warrantyMonths: 24 },
 });
 add(dekade, 'Mail Voltara - wijziging vaste vergoeding.eml', {
   docType: 'correspondence', industry: 'electricity', confidence: 0.58, title: 'Voltara notice: fixed fee change', documentDate: '2026-11-24', siteHints: [EAN.brewhouse],

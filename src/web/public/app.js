@@ -16,9 +16,17 @@ async function api(path, opts = {}) {
 const qs = () => new URLSearchParams(location.hash.split('?')[1] || '');
 const clean = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== '' && v != null));
 
-// ── Scope: the left panel picks a utility and a customer or site; every page shows that
+// ── Scope: the customer menu (top right) picks a customer or site, the header a utility; every page shows that
 // slice. It lives in the URL (shareable, back button works) and is remembered per browser.
-const UTILITIES = ['electricity', 'gas', 'water', 'heat', 'telecom', 'insurance', 'maintenance'];
+// What a customer buys, grouped as the header filter shows it (same as INDUSTRY_GROUPS in llm/schemas.js).
+const AREA_GROUPS = [
+  ['Utilities', ['electricity', 'gas', 'water', 'heat', 'fuel', 'telecom']],
+  ['Services', ['insurance', 'maintenance', 'waste']],
+  ['Works', ['installation_works']],
+  ['Equipment', ['solar', 'battery', 'chp', 'hvac', 'ev_charging']],
+];
+const UTILITIES = AREA_GROUPS.flatMap(([, l]) => l);
+const AREA_LABEL = { installation_works: 'Works', ev_charging: 'EV charging', chp: 'CHP (WKK)', hvac: 'Heat pumps & HVAC', battery: 'Batteries', fuel: 'Fuel' };
 const SCOPE_KEYS = ['site', 'customer', 'utility'];
 const scopeOf = () => { const p = qs(); return Object.fromEntries(SCOPE_KEYS.map((k) => [k, p.get(k) || ''])); };
 const scopeQs = (extra = {}) => clean({ ...scopeOf(), ...extra }).toString();
@@ -27,50 +35,136 @@ const link = (page, extra = {}) => `#/${page}?${scopeQs(extra)}`;
 // Detail pages belong to a list; changing the scope from one returns to that list.
 const LIST_OF = { document: 'documents', contract: 'offers', invoice: 'invoices', notifications: '', settings: '' };
 const setQs = (p) => { location.hash = `#/${pageName()}?${clean({ ...scopeOf(), ...p })}`; };
-const utilLabel = (u) => (u ? u[0].toUpperCase() + u.slice(1) : 'All utilities');
+const utilLabel = (u) => (u ? AREA_LABEL[u] || u[0].toUpperCase() + u.slice(1) : 'Everything');
 
 let sites = [];
 async function loadSites() { if (!sites.length) sites = await api('sites'); return sites; }
+
+// The scope works like an account menu (docs/design/navigation.md, option B): the customer's
+// avatar top right opens a card with the current customer and site, "Change site", recently
+// used customers and a search across customers, sites, places and EANs. The header names the
+// customer and site in text, and a small filter lists only the utilities this scope has.
+const AV_COLORS = ['#1A7BD8', '#0B8F7D', '#8A4FD6', '#C0283D', '#B4560F', '#2C6E49', '#D1478B', '#3949AB', '#00838F', '#6D4C41'];
+const initials = (name) => (name.match(/\b[A-Z0-9]/g) || [name[0] || '?']).slice(0, 2).join('').toUpperCase();
+const avatar = (c, cls = '') => (c
+  ? `<span class="av ${cls}" style="background:${AV_COLORS[Number(c.id) % AV_COLORS.length]}" aria-hidden="true">${esc(initials(c.name))}</span>`
+  : `<span class="av all ${cls}" aria-hidden="true">All</span>`);
+const cityOf = (x) => (x.address || '').match(/\b\d{4}\s+([^,]+)$/)?.[1]?.trim() || 'Other';
+const RECENT_KEY = 'fp.recentCustomers';
+const recentIds = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; } };
+const remember = (id) => { try { localStorage.setItem(RECENT_KEY, JSON.stringify([id, ...recentIds().filter((x) => x !== id)].slice(0, 6))); } catch { /* not remembered */ } };
+
+function customersOf() {
+  const map = new Map();
+  for (const x of sites) if (x.Customer) {
+    if (!map.has(x.Customer.id)) map.set(x.Customer.id, { id: x.Customer.id, name: x.Customer.name, sites: [] });
+    map.get(x.Customer.id).sites.push(x);
+  }
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
 
 async function drawScope() {
   await loadSites();
   const sc = scopeOf();
   const page = LIST_OF[pageName()] ?? pageName();
   const to = (patch) => `#/${page}?${clean({ ...sc, ...patch })}`;
-  const ico = (id) => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
-  $('#utilNav').innerHTML = [['', 'All utilities', 'u-all'], ...UTILITIES.map((u) => [u, utilLabel(u), `u-${u}`])]
-    .map(([u, label, icon]) => `<a href="${to({ utility: u })}" class="${sc.utility === u ? 'on' : ''}" title="${esc(label)}">${ico(icon)}<span class="label">${esc(label)}</span></a>`).join('');
-  // Customers with their sites; sites without a customer at the end.
-  const groups = new Map();
-  for (const x of sites) {
-    const key = x.Customer?.id ?? 0;
-    if (!groups.has(key)) groups.set(key, { id: x.Customer?.id, name: x.Customer?.name || 'No customer', sites: [] });
-    groups.get(key).sites.push(x);
-  }
-  const ordered = [...groups.values()].sort((a, b) => (!a.id) - (!b.id) || a.name.localeCompare(b.name));
-  const cur = sites.find((x) => String(x.id) === sc.site);
-  const curCust = sc.customer && ordered.find((g) => String(g.id) === sc.customer);
-  const curName = cur ? cur.name : curCust ? curCust.name : 'All sites';
-  const custLink = (g) => (g.id
-    ? `<a href="${to({ customer: g.id, site: '' })}" class="cust ${sc.customer === String(g.id) && !sc.site ? 'on' : ''}" data-find="${esc(g.name.toLowerCase())}" title="All sites of ${esc(g.name)}"><span class="label">${esc(g.name)}</span><span class="n label">${g.sites.length}</span></a>`
-    : `<div class="scope-head label">${esc(g.name)}</div>`);
-  const siteLink = (g, x) => `<a href="${to({ site: x.id, customer: '' })}" class="site ${sc.site === String(x.id) ? 'on' : ''}" data-find="${esc(`${g.name} ${x.name}`.toLowerCase())}" title="${esc(x.name)}">${ico('i-site')}<span class="label">${esc(x.name)}</span></a>`;
-  $('#siteNav').innerHTML = `
-    <a href="#" class="site-current" id="siteCurrent" title="${esc(curName)} — expand to change">${ico('i-site')}<span class="label">${esc(curName)}</span></a>
-    ${sites.length > 6 ? `<div class="find">${ico('i-search')}<input id="siteFind" type="search" placeholder="Find a site" aria-label="Find a site"></div>` : ''}
-    <a href="${to({ site: '', customer: '' })}" class="cust ${!sc.site && !sc.customer ? 'on' : ''}" data-find="">${ico('u-all')}<span class="label">All sites</span><span class="n label">${sites.length}</span></a>
-    ${ordered.map((g) => custLink(g) + g.sites.map((x) => siteLink(g, x)).join('')).join('')}`;
-  $('#siteCurrent').onclick = (e) => {
-    e.preventDefault();
-    document.documentElement.classList.remove('side-narrow');
-    try { localStorage.setItem('fp.side', 'wide'); } catch { /* not remembered */ }
-    syncToggle(); $('#siteFind')?.focus();
+  const custs = customersOf();
+  const site = sites.find((x) => String(x.id) === sc.site);
+  const cust = site?.Customer ? custs.find((c) => c.id === site.Customer.id) : custs.find((c) => String(c.id) === sc.customer);
+  if (cust) remember(cust.id);
+  const sitesHere = cust ? cust.sites : sites;
+
+  // Header text: who you are acting for, always in words.
+  $('#crumb').innerHTML = site
+    ? `<b>${esc(site.name)}</b>${cust ? `<a href="${to({ customer: cust.id, site: '' })}">${esc(cust.name)}</a>` : ''}`
+    : cust ? `<b>${esc(cust.name)}</b><span>All ${cust.sites.length} site${cust.sites.length === 1 ? '' : 's'}</span>`
+      : `<b>All customers</b><span>${custs.length} customers · ${sites.length} sites</span>`;
+
+  // Utility filter: only the utilities this customer or site has documents for.
+  const counts = await api(`scope/utilities?${clean({ site: sc.site, customer: sc.customer })}`).catch(() => ({}));
+  // Grouped: utilities · services · works · equipment, each only when this scope has some.
+  const chip = (u) => `<a href="${to({ utility: u })}" class="${sc.utility === u ? 'on' : ''}" title="${esc(utilLabel(u))}"><svg aria-hidden="true"><use href="#u-${u || 'all'}"/></svg><span>${esc(utilLabel(u))}</span>${u && counts[u] ? `<em>${counts[u]}</em>` : ''}</a>`;
+  const groups = AREA_GROUPS.map(([g, l]) => [g, l.filter((u) => counts[u] || sc.utility === u)]).filter(([, l]) => l.length);
+  $('#utilFilter').innerHTML = groups.length
+    ? chip('') + groups.map(([g, l]) => `<i class="grp-sep" aria-hidden="true"></i><span class="grp-name">${g}</span>${l.map(chip).join('')}`).join('')
+    : '';
+
+  // The avatar and its card.
+  const acct = $('#acct'); const pop = $('#acctPop');
+  acct.innerHTML = avatar(cust, 'round');
+  acct.title = `${cust ? cust.name : 'All customers'}${site ? ` · ${site.name}` : ''} — change customer or site`;
+  const close = () => { pop.hidden = true; acct.setAttribute('aria-expanded', 'false'); };
+  const go = (patch) => { close(); location.hash = to({ customer: '', site: '', ...patch }); };
+
+  const item = (key, av, title, sub, on) => `<button type="button" class="it${on ? ' on' : ''}" data-key="${esc(key)}">${av}<span class="t"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${on ? '<span class="chk" aria-label="current">✓</span>' : ''}</button>`;
+  const custItem = (c) => item(`c${c.id}`, avatar(c), c.name, `${c.sites.length} site${c.sites.length === 1 ? '' : 's'}`, cust?.id === c.id && !site);
+  const siteItem = (x) => item(`s${x.id}`, '<span class="av round site-av" aria-hidden="true"><svg><use href="#i-site"/></svg></span>', x.name, [x.Customer?.name, cityOf(x)].filter(Boolean).join(' · '), site?.id === x.id);
+  const MAX = 8;
+
+  const listMain = (q) => {
+    if (q) {
+      const t = q.toLowerCase();
+      const cs = custs.filter((c) => c.name.toLowerCase().includes(t));
+      const ss = sites.filter((x) => `${x.name} ${x.address || ''} ${(x.eanCodes || []).join(' ')}`.toLowerCase().includes(t));
+      return (cs.length ? `<div class="grp">Customers</div>${cs.slice(0, MAX).map(custItem).join('')}` : '')
+        + (ss.length ? `<div class="grp">Sites</div>${ss.slice(0, MAX).map(siteItem).join('')}` : '')
+        || `<p class="none">Nothing matches “${esc(q)}”. Try a customer, a site, a town or an EAN.</p>`;
+    }
+    const recent = recentIds().map((id) => custs.find((c) => c.id === id)).filter((c) => c && c.id !== cust?.id).slice(0, 4);
+    const rest = custs.filter((c) => !recent.includes(c) && c.id !== cust?.id);
+    return `${item('all', avatar(null), 'All customers', `${custs.length} customers · ${sites.length} sites`, !cust && !site)}`
+      + (recent.length ? `<div class="grp">Recent</div>${recent.map(custItem).join('')}` : '')
+      + (rest.length ? `<div class="grp">All customers</div>${rest.slice(0, MAX).map(custItem).join('')}${rest.length > MAX ? `<p class="none">Type to search all ${custs.length} customers.</p>` : ''}` : '');
   };
-  const find = $('#siteFind');
-  if (find) find.oninput = () => { const t = find.value.trim().toLowerCase(); $('#siteNav').querySelectorAll('a.site, a.cust').forEach((a) => { a.hidden = Boolean(t) && !a.dataset.find.includes(t); }); };
-  // The header: where you are, then the pages as tabs carrying the same scope.
-  const custName = cur?.Customer?.name || (curCust ? curCust.name : '');
-  $('#crumb').innerHTML = `${cur && custName ? `<a href="${to({ customer: cur.Customer.id, site: '' })}">${esc(custName)}</a> /` : ''}<b>${esc(curName)}</b> · ${esc(utilLabel(sc.utility))}`;
+  const listSites = (q) => {
+    const t = (q || '').toLowerCase();
+    const hit = sitesHere.filter((x) => !t || `${x.name} ${x.address || ''} ${(x.eanCodes || []).join(' ')}`.toLowerCase().includes(t));
+    const byCity = new Map(); hit.forEach((x) => { const c = cityOf(x); if (!byCity.has(c)) byCity.set(c, []); byCity.get(c).push(x); });
+    return (t ? '' : item(cust ? `c${cust.id}` : 'all', `<span class="av round site-av" aria-hidden="true"><svg><use href="#u-all"/></svg></span>`, `All ${sitesHere.length} sites`, cust?.name || '', !site))
+      + [...byCity].sort(([a], [b]) => a.localeCompare(b)).map(([c, l]) => `<div class="grp">${esc(c)} · ${l.length}</div>${l.slice(0, t ? 50 : MAX).map(siteItem).join('')}${!t && l.length > MAX ? `<p class="none">+ ${l.length - MAX} more — type to find</p>` : ''}`).join('')
+      || `<p class="none">No site matches “${esc(q)}”.</p>`;
+  };
+
+  const open = (mode = 'main') => {
+    const head = mode === 'main'
+      ? `<div class="me">${avatar(cust, 'lg')}<b>${esc(cust ? cust.name : 'All customers')}</b><small>${esc(site ? site.name : `All ${sitesHere.length} site${sitesHere.length === 1 ? '' : 's'}`)}</small>
+          ${sitesHere.length ? '<button type="button" class="ghost change" id="acctSites">Change site ›</button>' : ''}</div>`
+      : `<div class="me row-head"><button type="button" class="ghost back" id="acctBack" aria-label="Back">‹</button><b>${esc(cust ? `${cust.name} — sites` : 'All sites')}</b></div>`;
+    pop.innerHTML = `${head}<div class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="acctQ" type="search" autocomplete="off"
+        placeholder="${mode === 'main' ? 'Search customers, sites, towns, EAN…' : 'Find a site, town or EAN…'}" aria-label="Search"></div><div class="list" id="acctList"></div>`;
+    const input = $('#acctQ'); const list = $('#acctList');
+    let act = -1;
+    const draw = () => { list.innerHTML = mode === 'main' ? listMain(input.value.trim()) : listSites(input.value.trim()); act = -1; };
+    const mark = () => list.querySelectorAll('.it').forEach((b, i) => b.classList.toggle('act', i === act));
+    input.oninput = draw;
+    input.onkeydown = (e) => {
+      const items = list.querySelectorAll('.it');
+      if (e.key === 'ArrowDown') { act = Math.min(items.length - 1, act + 1); mark(); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { act = Math.max(0, act - 1); mark(); e.preventDefault(); }
+      else if (e.key === 'Enter') { (items[act] || items[0])?.click(); e.preventDefault(); }
+    };
+    list.onclick = (e) => {
+      const k = e.target.closest('.it')?.dataset.key; if (!k) return;
+      if (k === 'all') go({});
+      else if (k[0] === 'c') go({ customer: k.slice(1) });
+      else if (k[0] === 's') go({ site: k.slice(1) });
+    };
+    $('#acctSites')?.addEventListener('click', () => open('sites'));
+    $('#acctBack')?.addEventListener('click', () => open('main'));
+    draw();
+    pop.hidden = false; acct.setAttribute('aria-expanded', 'true');
+    input.focus({ preventScroll: true });
+  };
+  acct.onclick = (e) => { e.stopPropagation(); if (pop.hidden) open('main'); else close(); };
+  pop.onclick = (e) => e.stopPropagation();
+  document.onclick = close;
+  document.onkeydown = (e) => {
+    if (e.key === 'Escape' && !pop.hidden) { close(); acct.focus(); }
+    // "/" anywhere outside a field opens site search, like the search key in other apps.
+    if (e.key === '/' && !/input|textarea|select/i.test(document.activeElement?.tagName || '') && !document.body.classList.contains('anon')) { e.preventDefault(); open(sitesHere.length > 1 ? 'sites' : 'main'); }
+  };
+  close();
+
   document.querySelectorAll('#nav a').forEach((a) => {
     a.href = link(a.dataset.page);
     a.classList.toggle('on', a.dataset.page === page);
@@ -84,12 +178,12 @@ async function needSite(title, why) {
   if (sc.site) return false;
   await loadSites();
   const list = sites.filter((x) => !sc.customer || String(x.Customer?.id) === sc.customer);
-  view.innerHTML = `<h1>${esc(title)}</h1><div class="card empty pick">${esc(why)} Pick one on the left, or here:
+  view.innerHTML = `<h1>${esc(title)}</h1><div class="card empty pick">${esc(why)} Pick one with the customer menu (top right), or here:
     <ul>${list.map((x) => `<li><a class="chip" href="${link(pageName(), { site: x.id, customer: '' })}">${esc(x.name)}</a></li>`).join('') || '<li class="muted">No sites yet.</li>'}</ul></div>`;
   return true;
 }
 const utilOr = (dflt = 'electricity') => scopeOf().utility || dflt;
-const utilNote = () => (scopeOf().utility ? '' : '<p class="muted small">Showing electricity — pick a utility on the left for another.</p>');
+const utilNote = () => (scopeOf().utility ? '' : '<p class="muted small">Showing electricity — pick another utility in the header.</p>');
 function bindFilters(extra = {}) {
   const f = $('.filters');
   f?.addEventListener('change', () => setQs({ ...extra, ...Object.fromEntries(new FormData(f)) }));
@@ -142,7 +236,7 @@ const routes = {
       <form class="filters"><input type="hidden" name="type" value="${esc(p.get('type') || '')}"><label>Search<input name="q" value="${esc(p.get('q') || '')}" placeholder="Title, supplier, file name"></label></form>
       ${docs.length ? `<div class="wrap"><table><tr><th>Category</th><th>Title</th><th>Date</th><th>Industry</th><th>Customer / site</th><th>Status</th></tr>
       ${docs.map((d) => `<tr><td>${catTag(d.docType)}</td><td><a href="#/document?id=${d.id}">${esc(d.title || d.fileName)}</a></td>
-        <td>${esc(d.documentDate || d.createdAt?.slice(0, 10))}</td><td>${esc(d.industry || '')}</td><td>${esc([d.Customer?.name, d.Site?.name].filter(Boolean).join(' / '))}</td><td>${pill(d.status)}</td></tr>`).join('')}</table></div>`
+        <td>${esc(d.documentDate || d.createdAt?.slice(0, 10))}</td><td>${esc(d.industry ? utilLabel(d.industry) : '')}</td><td>${esc([d.Customer?.name, d.Site?.name].filter(Boolean).join(' / '))}</td><td>${pill(d.status)}</td></tr>`).join('')}</table></div>`
       : `<div class="card empty">${total ? `No documents match this filter. <a href="${link('documents')}">Show all →</a>` : 'No documents yet — drop the first ones above.'}</div>`}`;
     bindFilters();
     const drop = $('#drop');
@@ -191,9 +285,10 @@ const routes = {
     const custom = (cat?.fields || []).map((f) => [f.label, (x.customFields || []).find((c) => c.key === f.key)?.value]);
     const w = x.works;
     const works = w ? await api(`works-quotes`).then((all) => all.find((q) => q.DocumentId === d.id)).catch(() => null) : null;
+    const q = x.equipment;
     const linked = x.contract ? await api('contracts').then((all) => all.find((c) => c.DocumentId === d.id)).catch(() => null) : null;
     view.innerHTML = `<h1>${catIcon(d.docType)} ${esc(d.title || d.fileName)}</h1>
-      <p>${catTag(d.docType)} ${pill(d.industry || '?', '')} ${pill(d.status)} <span class="muted">confidence ${Math.round((d.confidence || 0) * 100)}% · ${esc(d.model || '')}</span></p>
+      <p>${catTag(d.docType)} ${pill(d.industry ? utilLabel(d.industry) : '?', '')} ${pill(d.status)} <span class="muted">confidence ${Math.round((d.confidence || 0) * 100)}% · ${esc(d.model || '')}</span></p>
       <p>${esc(d.summary)}</p><p><a href="api/documents/${d.id}/file" target="_blank">Open original</a> · <span class="muted">${esc(d.sourcePath || '')}</span></p>
       ${d.error ? `<p class="failed">${esc(d.error)}</p>` : ''}
       ${(x.warnings || []).length ? `<div class="card"><b>Notes from the reader</b><ul>${x.warnings.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></div>` : ''}
@@ -202,6 +297,9 @@ const routes = {
         <div class="grid">${kv('Subcontractor', w.subcontractor)}${kv('In EMS register', works?.emsSubcontractorId ? 'yes ✓' : 'no — new firm')}${kv('Quoted', w.quotedAt)}${kv('Valid until', w.validUntil)}${kv('Total excl. VAT', eur(w.totalExclVat))}${kv('Warranty', w.warrantyMonths ? `${w.warrantyMonths} months` : '—')}</div>
         <p>${esc(w.scope || '')}</p>
         <div class="wrap"><table><tr><th>Line</th><th class="n">Qty</th><th>Unit</th><th class="n">Unit price</th><th class="n">Amount</th></tr>${(w.lines || []).map((l) => `<tr><td>${esc(l.description)}</td><td class="n">${l.quantity ?? ''}</td><td>${esc(l.unit || '')}</td><td class="n">${l.unitPrice ?? ''}</td><td class="n">${eur(l.amount)}</td></tr>`).join('')}</table></div>` : ''}
+      ${q ? `<h2>Equipment quote</h2>
+        <div class="grid">${kv('Supplier', q.supplier)}${kv('Quoted', q.quotedAt)}${kv('Valid until', q.validUntil)}${kv('Delivery', q.deliveryDate)}${kv('Installation included', q.includesInstallation == null ? '—' : q.includesInstallation ? 'yes' : 'no')}${kv('Total excl. VAT', eur(q.totalExclVat))}${kv('Warranty', q.warrantyMonths ? `${q.warrantyMonths} months` : '—')}</div>
+        <div class="wrap"><table><tr><th>Item</th><th>Brand / model</th><th class="n">Qty</th><th class="n">kW</th><th class="n">kWh</th><th class="n">Unit price</th><th class="n">Amount</th></tr>${(q.items || []).map((l) => `<tr><td>${esc(l.description)}</td><td>${esc([l.brand, l.model].filter(Boolean).join(' '))}</td><td class="n">${l.quantity ?? ''}</td><td class="n">${l.ratedKw ?? ''}</td><td class="n">${l.capacityKwh ?? ''}</td><td class="n">${l.unitPrice ?? ''}</td><td class="n">${eur(l.amount)}</td></tr>`).join('')}</table></div>` : ''}
       ${linked ? `<p><a href="#/contract?id=${linked.id}">${esc(linked.kind === 'offer' ? 'Offer' : 'Contract')}: terms, risk and clause review →</a></p>` : ''}
       <details class="excerpt"><summary>All extracted data (JSON)</summary><pre>${esc(JSON.stringify(x, null, 2))}</pre></details>`;
   },

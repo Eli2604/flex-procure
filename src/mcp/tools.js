@@ -7,7 +7,7 @@
 import { z } from 'zod';
 import * as insights from '../services/insights.js';
 import { verifyInvoiceRecord } from '../services/verification.js';
-import { Contract, Invoice, Document, Site, Obligation, Asset, WorksQuote } from '../db/models.js';
+import { Contract, Invoice, Document, Site, Obligation, Asset, WorksQuote, EquipmentQuote } from '../db/models.js';
 
 const utility = z.enum(['electricity', 'gas', 'water', 'heat', 'telecom', 'insurance', 'maintenance']).default('electricity');
 
@@ -48,6 +48,9 @@ export const TOOLS = [
     run: () => insights.supplierScorecards() },
   { name: 'procurement_recommendation', description: 'Procurement advice for a site and utility from market evolution, the site profile and planned investments in the EMS, and the current contract.',
     input: { siteId: z.number().int(), utility }, run: (a) => insights.recommendation(a) },
+  { name: 'list_equipment_quotes', description: 'Quotes and orders for equipment bought for a site: solar panels, CHP (WKK) units, batteries, heat pumps, chargers — supplier, items with power/capacity, total, validity.',
+    input: { siteId: z.number().int().optional(), kind: z.enum(['solar', 'battery', 'chp', 'hvac', 'ev_charging', 'other']).optional() },
+    run: ({ siteId, kind }) => EquipmentQuote.findAll({ where: { ...(siteId ? { SiteId: siteId } : {}), ...(kind ? { kind } : {}) } }) },
   { name: 'list_works_quotes', description: 'Quotes from subcontractors for works, with whether the firm is in the EMS subcontractor register.',
     input: { siteId: z.number().int().optional() },
     run: ({ siteId }) => WorksQuote.findAll({ where: siteId ? { SiteId: siteId } : {} }) },

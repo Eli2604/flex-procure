@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Op } from 'sequelize';
 import {
   sequelize, Document, Contract, Invoice, Site, Customer, BudgetLine, Hedge, Obligation, AppUser, Notification, Dispute, Asset, Supplier,
-  DocCategory, WatchFolder, WorksQuote,
+  DocCategory, WatchFolder, WorksQuote, EquipmentQuote,
 } from '../db/models.js';
 import { authenticate, requireUser, requireRole, setSession, clearSession, checkPassword, hashPassword } from './auth.js';
 import * as insights from '../services/insights.js';
@@ -64,6 +64,12 @@ export function createApp() {
     const where = await scopeWhere(scopeOf(req), { utilityField: 'industry', customerField: 'CustomerId' });
     const rows = await Document.findAll({ where, attributes: ['docType', [sequelize.fn('COUNT', sequelize.col('id')), 'n']], group: ['docType'], raw: true });
     res.json(Object.fromEntries(rows.map((r) => [r.docType || 'unclassified', Number(r.n)])));
+  }));
+  // Which utilities the current customer/site has (documents per utility), for the header filter.
+  r.get('/api/scope/utilities', wrap(async (req, res) => {
+    const where = await scopeWhere({ ...scopeOf(req), utility: null }, { utilityField: null, customerField: 'CustomerId' });
+    const rows = await Document.findAll({ where, attributes: ['industry', [sequelize.fn('COUNT', sequelize.col('id')), 'n']], group: ['industry'], raw: true });
+    res.json(Object.fromEntries(rows.filter((r) => r.industry).map((r) => [r.industry, Number(r.n)])));
   }));
   r.get('/api/documents/:id', wrap(async (req, res) => {
     const d = await Document.findByPk(req.params.id, { include: [Customer, Site] });
@@ -264,6 +270,8 @@ export function createApp() {
     try { res.json({ path: q(req, 'path', '/'), folders: await browseNextcloud(q(req, 'path', '/')) }); } catch (e) { res.status(502).json({ error: `Nextcloud: ${e.message}` }); }
   }));
   r.get('/api/customers', wrap(async (_req, res) => res.json(await Customer.findAll({ include: [Site], order: [['name', 'ASC']] }))));
+  r.get('/api/equipment-quotes', wrap(async (req, res) => res.json(await EquipmentQuote.findAll({
+    where: await scopeWhere(scopeOf(req), { utilityField: 'kind' }), include: [Site], order: [['quotedAt', 'DESC']] }))));
   r.get('/api/works-quotes', wrap(async (req, res) => res.json(await WorksQuote.findAll({
     where: q(req, 'site') ? { SiteId: int(q(req, 'site')) } : {}, include: [Site], order: [['quotedAt', 'DESC']],
   }))));

@@ -20,6 +20,7 @@ export const ROUTING = Object.freeze({
   bank_statement: ['finance'],
   receipt: ['finance', 'technical'],
   works_quote: ['procurement', 'technical'],
+  equipment_quote: ['procurement', 'technical'],
   asset_nameplate: ['technical'],
   installation_picture: ['technical'],
   asset_guarantee: ['technical', 'procurement'],

@@ -72,7 +72,7 @@ ${categoryInstructions(active.categories)}`, message);
   }
   const assembled = {
     language: null, parties: [], siteHints: [], warnings: [], customFields: [],
-    contract: null, invoice: null, advance: null, receipt: null, bankStatement: null, asset: null, works: null,
+    contract: null, invoice: null, advance: null, receipt: null, bankStatement: null, asset: null, works: null, equipment: null,
     ...head, ...body,
   };
   return { extraction: parseExtraction(JSON.stringify(assembled), active.schema), model: `ollama:${model}` };
@@ -80,7 +80,7 @@ ${categoryInstructions(active.categories)}`, message);
 
 const BLOCK_FOR = {
   contract: 'contract', offer: 'contract', invoice: 'invoice', credit_note: 'invoice', advance_payment: 'advance',
-  receipt: 'receipt', bank_statement: 'bankStatement', works_quote: 'works',
+  receipt: 'receipt', bank_statement: 'bankStatement', works_quote: 'works', equipment_quote: 'equipment',
   asset_nameplate: 'asset', installation_picture: 'asset', asset_guarantee: 'asset',
 };
 // The non-null inner schema of each block (the full schema has them `.nullable()`).
