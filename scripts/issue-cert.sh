@@ -29,6 +29,8 @@ put() { docker run -i --rm --user 0 -v "$DATA:/d" --entrypoint sh alpine:3.20 -c
 # Leaf first, then the intermediate: clients validate against the root.
 docker exec "$CA" sh -c 'cat /tmp/procure.crt /home/step/certs/intermediate_ca.crt' | put fullchain.pem 644
 docker exec "$CA" cat /tmp/procure.key | put key.pem 600
-cd "$DIR" && docker compose up -d --force-recreate procure
-if docker compose config --services | grep -qx procure-mdns; then docker compose up -d --force-recreate --no-deps procure-mdns; fi
+# The compose file lives in app/ (qnap-deploy.sh), the .env one level up.
+cd "$DIR/app"; DC="docker compose --env-file $DIR/.env -p flex-procure"
+$DC up -d --force-recreate procure
+if $DC config --services | grep -qx procure-mdns; then $DC up -d --force-recreate --no-deps procure-mdns; fi
 echo "Certificate for: $*"

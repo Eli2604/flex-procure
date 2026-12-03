@@ -110,8 +110,8 @@ PowerShell: `powershell -ExecutionPolicy Bypass -File scripts/admin-password.ps1
 
 Same experience as the EMS, without touching the EMS edge or its certificate:
 
-1. In Container Station, note the name of the DHCP network (qnet driver) the EMS
-   announcer uses. In `/share/Container/flex-procure/.env` add
+1. Find the DHCP network on the NAS: `docker network ls --filter driver=qnet` — the one
+   with `dhcp` in its name (Nourish's web container is on it too). In `/share/Container/flex-procure/.env` add
    `COMPOSE_FILE=docker-compose.yml:docker-compose.lan.yml` and `LAN_NETWORK=<that name>`.
    The web container gets its own address from the router and `procure-mdns` announces
    it as `procure.local` (`MDNS_NAME` to change).
