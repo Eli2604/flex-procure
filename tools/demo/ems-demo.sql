@@ -14,11 +14,11 @@ UPDATE Sites SET address = CONCAT(ELT(CAST(SUBSTRING(address, 6, 1) AS UNSIGNED)
   WHERE address LIKE 'Test %';
 UPDATE Customers SET name = 'Riothermie Zuid' WHERE name = 'QE Test Tenant';
 
--- The agent chat is licensed per organisation; the fixture licenses it per site only.
+-- The agent chat and simulations are licensed per organisation; the fixture licenses them per site only.
 INSERT INTO Entitlements (tenantId, siteId, `key`, enabled, reason, createdAt, updatedAt)
 SELECT s.tenantId, NULL, k.k, 1, 'demo recording', NOW(), NOW()
 FROM (SELECT tenantId FROM Sites WHERE id = 9003) s
-JOIN (SELECT 'agents.ops' k UNION SELECT 'agents.market' UNION SELECT 'agents.infeasibility' UNION SELECT 'agents.portfolio') k
+JOIN (SELECT 'agents.ops' k UNION SELECT 'agents.market' UNION SELECT 'agents.infeasibility' UNION SELECT 'agents.portfolio' UNION SELECT 'simulation') k
 WHERE NOT EXISTS (SELECT 1 FROM Entitlements e WHERE e.tenantId = s.tenantId AND e.siteId IS NULL AND e.`key` = k.k);
 
 -- Day-ahead prices: the real price history isn't redistributable (see the EMS's seeders README),
@@ -37,3 +37,16 @@ FROM (SELECT n, DATE_ADD(DATE_SUB(UTC_DATE(), INTERVAL 35 DAY), INTERVAL n * 15 
 DELETE FROM DeviceLinks WHERE homeyId IN ('demo-hub-9003', '127.0.0.1:3199');
 INSERT INTO DeviceLinks (siteId, tenantId, deviceType, homeyId, apiToken, deviceId, label, createdAt, updatedAt)
 SELECT s.id, s.tenantId, 'home_assistant', '127.0.0.1:3199', 'demo', 'sensor.grid_power', 'Demo hub (recording)', NOW(), NOW() FROM Sites s WHERE s.id = 9003;
+
+-- Readable simulation titles (the fixture names them after its test tenants).
+UPDATE SimulationInputParameters SET customer = REPLACE(REPLACE(customer, 'QE Test Tenant — ', 'Brouwerij De Kade — '), 'QE Demo — ', 'Brouwerij De Kade — ')
+WHERE customer LIKE 'QE %';
+
+-- A per-phase protection rating on every demo device, so the site page carries no
+-- "phase allocation incomplete" notice (advisory on a real site; noise in a demo).
+UPDATE Assets SET phaseMaxA = 32
+WHERE siteId IN (9003, 9005, 9009, 9010, 9020) AND type NOT IN ('Grid', 'Zone', 'Building', 'EV') AND (phaseMaxA IS NULL OR phaseMaxA <= 0);
+
+-- The demo runs the free solver; fee-aware trade optimisation needs a mixed-integer one, so
+-- the demo trades fee-free (the trade suggestion otherwise refuses to run).
+DELETE FROM TradingFeeSchedules;

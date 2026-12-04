@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <!-- Antwerpen brewhouse (demo): an illustrated aerial view for the EMS site visual.
+       Carports with solar over the parking and chargers, the brewhouse and warehouse halls,
+       a battery container, a heat pump and the grid connection. Invented layout. -->
+  <defs>
+    <pattern id="pv" width="22" height="14" patternUnits="userSpaceOnUse"><rect width="22" height="14" fill="#1E3A6B"/><path d="M0 0H22M0 7H22M11 0V14" stroke="#4E79B8" stroke-width="1"/></pattern>
+    <pattern id="roofPv" width="26" height="16" patternUnits="userSpaceOnUse"><rect width="26" height="16" fill="#23447A"/><path d="M0 0H26M0 8H26M13 0V16" stroke="#5B86C6" stroke-width="1"/></pattern>
+    <linearGradient id="grass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#CFE3B8"/><stop offset="1" stop-color="#B9D49E"/></linearGradient>
+    <filter id="sh" x="-10%" y="-10%" width="130%" height="130%"><feDropShadow dx="10" dy="12" stdDeviation="8" flood-color="#1B2433" flood-opacity=".28"/></filter>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#grass)"/>
+  <!-- road and quay -->
+  <rect x="0" y="905" width="1600" height="95" fill="#9AA3AE"/><path d="M0 952H1600" stroke="#F4F1E6" stroke-width="5" stroke-dasharray="40 30"/>
+  <rect x="1440" y="0" width="160" height="905" fill="#8FB7D6"/><text x="1520" y="470" fill="#4C7EA6" font-family="Arial" font-size="26" font-weight="700" text-anchor="middle" transform="rotate(-90 1520 470)">KAAI · QUAY</text>
+  <!-- yard -->
+  <rect x="60" y="60" width="1350" height="820" rx="14" fill="#C9CDD3"/>
+  <!-- brewhouse hall with rooftop PV strip -->
+  <g filter="url(#sh)"><rect x="420" y="110" width="560" height="330" rx="8" fill="#B65A3C"/><rect x="420" y="110" width="560" height="330" rx="8" fill="none" stroke="#7E3A25" stroke-width="4"/>
+    <rect x="450" y="135" width="500" height="120" fill="url(#roofPv)"/></g>
+  <text x="700" y="330" fill="#FFF3EA" font-family="Arial" font-size="34" font-weight="700" text-anchor="middle">BREWHOUSE</text>
+  <circle cx="900" cy="370" r="34" fill="#D9D3C7" stroke="#8C857A" stroke-width="4"/><circle cx="830" cy="370" r="34" fill="#D9D3C7" stroke="#8C857A" stroke-width="4"/><text x="865" y="425" fill="#FFF3EA" font-family="Arial" font-size="16" text-anchor="middle">brew kettles</text>
+  <!-- warehouse -->
+  <g filter="url(#sh)"><rect x="1020" y="110" width="360" height="420" rx="8" fill="#9BA6B5"/><rect x="1020" y="110" width="360" height="420" rx="8" fill="none" stroke="#5E6878" stroke-width="4"/>
+    <path d="M1020 180H1380M1020 250H1380M1020 320H1380M1020 390H1380M1020 460H1380" stroke="#8792A2" stroke-width="3"/></g>
+  <text x="1200" y="330" fill="#FFFFFF" font-family="Arial" font-size="30" font-weight="700" text-anchor="middle">WAREHOUSE</text>
+  <!-- heat pump unit next to the brewhouse -->
+  <g filter="url(#sh)"><rect x="300" y="200" width="96" height="120" rx="8" fill="#E7ECF2" stroke="#7C8796" stroke-width="3"/>
+    <circle cx="348" cy="240" r="26" fill="#C7D0DC" stroke="#7C8796" stroke-width="3"/><path d="M348 218V262M326 240H370M332 224L364 256M364 224L332 256" stroke="#7C8796" stroke-width="2"/>
+    <circle cx="348" cy="292" r="16" fill="#C7D0DC" stroke="#7C8796" stroke-width="3"/></g>
+  <text x="348" y="345" fill="#334155" font-family="Arial" font-size="16" font-weight="700" text-anchor="middle">HEAT PUMP</text>
+  <!-- grid connection / transformer -->
+  <g filter="url(#sh)"><rect x="110" y="110" width="130" height="96" rx="6" fill="#6B7A8F" stroke="#3E4A5C" stroke-width="3"/>
+    <path d="M150 128l-14 30h18l-10 30 30-40h-18l10-20z" fill="#FFD25A"/></g>
+  <text x="175" y="232" fill="#334155" font-family="Arial" font-size="16" font-weight="700" text-anchor="middle">GRID · MV CABIN</text>
+  <!-- battery container -->
+  <g filter="url(#sh)"><rect x="1080" y="600" width="250" height="110" rx="6" fill="#2F8F6B" stroke="#1E6249" stroke-width="4"/>
+    <path d="M1110 600V710M1140 600V710M1170 600V710M1200 600V710M1230 600V710M1260 600V710M1290 600V710" stroke="#277A5B" stroke-width="3"/></g>
+  <text x="1205" y="740" fill="#334155" font-family="Arial" font-size="16" font-weight="700" text-anchor="middle">BATTERY · 200 kWh</text>
+  <!-- parking with two carport rows covered by solar -->
+  <g filter="url(#sh)"><rect x="110" y="520" width="820" height="110" rx="6" fill="url(#pv)" stroke="#16325C" stroke-width="4"/></g>
+  <g filter="url(#sh)"><rect x="110" y="700" width="820" height="110" rx="6" fill="url(#pv)" stroke="#16325C" stroke-width="4"/></g>
+  <text x="520" y="510" fill="#334155" font-family="Arial" font-size="16" font-weight="700" text-anchor="middle">CARPORTS · SOLAR</text>
+  <!-- cars peeking out, chargers at the front of each bay -->
+  <g fill-opacity=".95">
+    <rect x="150" y="628" width="60" height="26" rx="8" fill="#E2E8F0"/><rect x="260" y="628" width="60" height="26" rx="8" fill="#F59E0B"/><rect x="370" y="628" width="60" height="26" rx="8" fill="#E2E8F0"/>
+    <rect x="590" y="628" width="60" height="26" rx="8" fill="#3B82F6"/><rect x="700" y="628" width="60" height="26" rx="8" fill="#E2E8F0"/><rect x="810" y="628" width="60" height="26" rx="8" fill="#EF4444"/>
+    <rect x="150" y="808" width="60" height="26" rx="8" fill="#94A3B8"/><rect x="370" y="808" width="60" height="26" rx="8" fill="#E2E8F0"/><rect x="480" y="808" width="60" height="26" rx="8" fill="#10B981"/><rect x="700" y="808" width="60" height="26" rx="8" fill="#E2E8F0"/>
+  </g>
+  <g fill="#0EA5E9" stroke="#075985" stroke-width="2">
+    <rect x="168" y="664" width="14" height="22" rx="3"/><rect x="278" y="664" width="14" height="22" rx="3"/><rect x="388" y="664" width="14" height="22" rx="3"/><rect x="608" y="664" width="14" height="22" rx="3"/><rect x="718" y="664" width="14" height="22" rx="3"/><rect x="828" y="664" width="14" height="22" rx="3"/>
+  </g>
+  <text x="520" y="706" fill="#334155" font-family="Arial" font-size="14" text-anchor="middle">charge points</text>
+  <!-- trees -->
+  <g fill="#7FA968" stroke="#5E8A4C" stroke-width="3">
+    <circle cx="1000" cy="820" r="30"/><circle cx="1050" cy="850" r="24"/><circle cx="90" cy="430" r="26"/><circle cx="1395" cy="820" r="26"/><circle cx="1395" cy="560" r="22"/>
+  </g>
+</svg>

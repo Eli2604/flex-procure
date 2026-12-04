@@ -22,7 +22,7 @@ stop_port() { # Windows (Git Bash) and Linux/macOS
 }
 
 if [ "${1:-up}" = down ]; then
-  for p in $PORT_WEB $PORT_API $PORT_AGENTS; do stop_port $p; done
+  for p in $PORT_WEB $PORT_API $PORT_AGENTS 3144; do stop_port $p; done
   docker rm -f ems-demo-db ems-demo-ollama >/dev/null 2>&1 || true
   docker volume rm ems-demo-ollama >/dev/null 2>&1 || true
   rm -rf "$STATE"; echo "EMS demo removed."; exit 0
@@ -59,6 +59,7 @@ docker exec ems-demo-ollama ollama pull llama3.2 >/dev/null
 echo "▶ dependencies"
 [ -d "$SRV/node_modules" ] || (cd "$SRV" && npm ci --ignore-scripts --no-audit --no-fund)
 [ -d "$EMS_SRC/Homey - ems/node_modules" ] || (cd "$EMS_SRC/Homey - ems" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+[ -d "$EMS_SRC/twin/node_modules" ] || (cd "$EMS_SRC/twin" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
 [ -d "$EMS_SRC/agents/node_modules" ] || (cd "$EMS_SRC/agents" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
 
 wait_health() { for _ in $(seq 1 300); do curl -fsS -m 2 "http://127.0.0.1:$1/health" >/dev/null 2>&1 && return 0; sleep 2; done; echo "✗ :$1 not healthy" >&2; return 1; }
@@ -72,11 +73,22 @@ if [ ! -f "$STATE/seeded" ]; then
   # db:seed:all stops at the first failing seeder; run the rest one by one.
   for f in $(ls "$SRV/src/seeders" | grep -E '^99(y|z)' | grep -v '\.test\.js$'); do seq_cli db:seed --seed "$f" >> "$STATE/seed.log" 2>&1 || echo "  (skipped $f)"; done
   docker exec -i ems-demo-db mariadb -udemo -p"$DB_PASSWORD" ems < "$HERE/ems-demo.sql"
+  # A dummy priced year for the simulations, the site drawing, the twin.
+  node "$HERE/ems-demo-prices.mjs" 2025 | docker exec -i ems-demo-db mariadb -udemo -p"$DB_PASSWORD" ems
+  mkdir -p "$SRV/data/uploads/site-visuals" && cp "$HERE/brewhouse-site.svg" "$SRV/data/uploads/site-visuals/site-9003-demo.svg"
+  docker exec -i ems-demo-db mariadb -udemo -p"$DB_PASSWORD" ems < "$HERE/ems-demo-extras.sql"
   touch "$STATE/seeded"
 fi
 
 echo "▶ web, api, agents"
-for p in $PORT_WEB $PORT_API $PORT_AGENTS; do stop_port $p; done
+for p in $PORT_WEB $PORT_API $PORT_AGENTS 3144; do stop_port $p; done
+# The twin (building physics) shares a token with the web app; generated once per demo.
+if ! grep -q TWIN_API_TOKEN "$STATE/env"; then
+  T=$(openssl rand -hex 16)
+  { echo "TWIN_API_TOKEN=$T"; echo "TWIN_SERVICE_URL=http://127.0.0.1:3144"; echo "TWIN_SERVICE_TOKEN=$T"; } >> "$STATE/env"
+fi
+set -a; . "$STATE/env"; set +a
+(cd "$EMS_SRC/twin" && PORT=3144 node index.mjs > "$STATE/twin.log" 2>&1 &)
 (cd "$SRV" && PORT=$PORT_API HTTPS_PORT=$((PORT_API + 1)) EMS_CLOUD_URL=http://127.0.0.1:$PORT_API AGENT_SERVICE_URL=http://127.0.0.1:$PORT_AGENTS node server.js > "$STATE/api.log" 2>&1 &)
 (cd "$SRV" && EMS_API_BASE_URL=http://127.0.0.1:$PORT_API AGENT_SERVICE_URL=http://127.0.0.1:$PORT_AGENTS node src/app.js > "$STATE/web.log" 2>&1 &)
 (cd "$EMS_SRC/agents" && AGENTS_LLM_TIMEOUT_MS=300000 PORT=$PORT_AGENTS EMS_API_URL=http://127.0.0.1:$PORT_WEB OLLAMA_URL=http://127.0.0.1:$PORT_LLM OLLAMA_MODEL=llama3.2 node index.mjs > "$STATE/agents.log" 2>&1 &)
